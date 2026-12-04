@@ -238,8 +238,8 @@ class PulseCover(QWidget):
     changes: only the plate around the artwork pulses.
     """
 
-    SIZE = 104
-    ART = 76
+    SIZE = 88
+    ART = 64
 
     clicked = Signal()
 
@@ -477,19 +477,31 @@ class DashboardPage(QWidget):
         for column in range(3):
             self._grid.setColumnStretch(column, 1 if column < columns else 0)
         card_rows = (len(self._cards) + columns - 1) // columns
-        # Stretches from the previous column count must be cleared, otherwise the
-        # leftover stretched rows push the cards to the top of the page.
-        for row in range(12):
-            self._grid.setRowStretch(row, 0)
-        for row in range(card_rows):
-            self._grid.setRowStretch(row, 1)
-        # A short last row stretches its cards so the grid has no holes.
+        # Place every card exactly once; a short last row spans the free columns.
+        placements: list[tuple[Any, int, int, int, int]] = []
+        for index, card in enumerate(self._cards):
+            row, column = divmod(index, columns)
+            placements.append((card, row, column, 1, 1))
         remainder = len(self._cards) % columns
         if self._cards and 0 < remainder < columns:
-            extra = columns - remainder
-            self._grid.addWidget(
-                self._cards[-1], card_rows - 1, remainder - 1, 1, extra + 1
-            )
+            last_row = card_rows - 1
+            span = columns - remainder + 1
+            placements[-1] = (self._cards[-1], last_row, remainder - 1, 1, span)
+        for card, row, column, row_span, column_span in placements:
+            self._grid.addWidget(card, row, column, row_span, column_span)
+        for row in range(12):
+            self._grid.setRowStretch(row, 0)
+            self._grid.setRowMinimumHeight(row, 0)
+        for row in range(card_rows):
+            row_cards = self._cards[row * columns : (row + 1) * columns]
+            needed = 0
+            for card in row_cards:
+                needed = max(
+                    needed, card.minimumHeight(), card.minimumSizeHint().height()
+                )
+            self._grid.setRowMinimumHeight(row, needed)
+        # Spare vertical space belongs to the page bottom, not to the cards.
+        self._grid.setRowStretch(card_rows, 1)
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
@@ -684,19 +696,17 @@ class DashboardPage(QWidget):
         media_card.layout().addLayout(cover_row)
         media_card.layout().addStretch(1)
 
-        self._media_progress = MediaProgressBar()
-        media_card.layout().addWidget(self._media_progress)
-
-        time_row = QHBoxLayout()
-        time_row.setSpacing(6)
+        progress_row = QHBoxLayout()
+        progress_row.setSpacing(8)
         self._media_elapsed = QLabel("0:00")
         self._media_elapsed.setObjectName("mediaTime")
         self._media_duration = QLabel("0:00")
         self._media_duration.setObjectName("mediaTime")
-        time_row.addWidget(self._media_elapsed)
-        time_row.addStretch(1)
-        time_row.addWidget(self._media_duration)
-        media_card.layout().addLayout(time_row)
+        self._media_progress = MediaProgressBar()
+        progress_row.addWidget(self._media_elapsed)
+        progress_row.addWidget(self._media_progress, 1)
+        progress_row.addWidget(self._media_duration)
+        media_card.layout().addLayout(progress_row)
 
         controls_row = QHBoxLayout()
         controls_row.setSpacing(12)
@@ -710,8 +720,14 @@ class DashboardPage(QWidget):
         self._media_play_button.setObjectName("mediaPlayButton")
         self._media_play_button.setIcon(media_play_icon(TEXT_ON_ACCENT))
         self._media_play_button.setToolTip("Играть или пауза")
+        self._media_play_button.setStyleSheet(
+            "QPushButton { background: #E8C29E; border: 0; border-radius: 24px;"
+            " padding: 0; }"
+            "QPushButton:hover { background: #F2D3B6; }"
+            "QPushButton:pressed { background: #D9AE85; }"
+        )
         self._media_play_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._media_play_button.setFixedSize(54, 54)
+        self._media_play_button.setFixedSize(48, 48)
         self._media_play_button.clicked.connect(self._toggle_media)
         controls_row.addWidget(self._media_play_button)
         self._media_next_button = self._icon_button(
@@ -721,7 +737,7 @@ class DashboardPage(QWidget):
         controls_row.addWidget(self._media_next_button)
         controls_row.addStretch(1)
         for button in (self._media_back_button, self._media_next_button):
-            button.setFixedSize(40, 40)
+            button.setFixedSize(38, 38)
         media_card.layout().addLayout(controls_row)
 
         self._media_misses = 0
@@ -950,7 +966,7 @@ class DashboardPage(QWidget):
                 button.setEnabled(True)
             self._media_track.setText(session.display_line())
             source = "Яндекс Музыка" if "yandex" in session.app.casefold() else session.app
-            self._media_artist.setText(f"{source} · {session.status}")
+            self._media_artist.setText(f"{source} · {session.status} · {session.clean_artist()}".strip(" ·"))
             self._player_state.setText(session.status)
             artwork = getattr(session, "artwork", b"")
             if artwork:
@@ -1009,15 +1025,6 @@ class DashboardPage(QWidget):
         # The session stays the single source of truth: no optimistic flip, the
         # next poll (<=2 s) updates icon, status and timeline together.
         self._send_media_command("toggle")
-
-    def _media_state_text(self) -> None:
-        _ = (
-
-            "Состояние: играет" if self._media_playing else "Состояние: пауза"
-        )
-        self._send_media_command("toggle")
-
-    # ------------------------------------------------------------------ reminders
 
     def refresh_reminders(self) -> None:
         """Reminders now live on their own page; kept as a no-op for callers."""
@@ -1346,6 +1353,7 @@ class DashboardPage(QWidget):
     def showEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
         super().showEvent(event)
         QTimer.singleShot(0, self._lock_card_minimums)
+        QTimer.singleShot(20, lambda: self._relayout_grid(self.width(), force=True))
         if not self._weather_fetch_started:
             self._weather_fetch_started = True
             QTimer.singleShot(300, self._start_weather_fetch)

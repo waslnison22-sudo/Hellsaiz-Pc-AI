@@ -927,7 +927,10 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 QPushButton#mediaPlayButton {
     background: ACCENT_SOLID;
     border: 0;
-    border-radius: 27px;
+    border-radius: 24px;
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
 }
 QPushButton#mediaPlayButton:hover {
     background: #F2D3B6;

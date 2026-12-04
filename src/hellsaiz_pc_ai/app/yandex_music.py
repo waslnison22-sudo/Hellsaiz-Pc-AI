@@ -267,9 +267,21 @@ class MediaSession:
     def has_track(self) -> bool:
         return bool(self.title.strip())
 
+    def clean_artist(self) -> str:
+        """Drop repeated names: "The Beatles, The Beatles" -> "The Beatles"."""
+        seen: list[str] = []
+        for part in str(self.artist or "").split(","):
+            name = part.strip()
+            if name and name.casefold() not in {item.casefold() for item in seen}:
+                seen.append(name)
+        return ", ".join(seen)
+
     def display_line(self) -> str:
-        if self.artist and self.title:
-            return f"{self.artist} — {self.title}"
+        artist = self.clean_artist()
+        if artist and self.title:
+            if self.title.casefold().startswith(artist.casefold()):
+                return self.title
+            return f"{artist} — {self.title}"
         return self.title
 
 
