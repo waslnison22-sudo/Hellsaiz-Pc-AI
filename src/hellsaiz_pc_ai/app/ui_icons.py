@@ -62,14 +62,14 @@ def media_next_icon() -> QIcon:
     return load_icon("skip-forward", _LIGHT)
 
 
-def media_play_icon() -> QIcon:
+def media_play_icon(color: str = _LIGHT) -> QIcon:
     """Start playback."""
-    return load_icon("play", _LIGHT)
+    return load_icon("play", color)
 
 
-def media_pause_icon() -> QIcon:
+def media_pause_icon(color: str = _LIGHT) -> QIcon:
     """Pause playback."""
-    return load_icon("pause", _LIGHT)
+    return load_icon("pause", color)
 
 
 def nav_icon(name: str) -> QIcon:

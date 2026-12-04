@@ -71,6 +71,7 @@ FONT_SCREEN_TITLE = "22px"
 
 CHAT_BUBBLE_RADIUS = "16px"
 ACCENT_SOLID = "#E8C29E"
+TEXT_ON_ACCENT = "#1B1B19"
 CHAT_BUBBLE_USER_BG = ACCENT_SOLID
 CHAT_BUBBLE_ASSISTANT_BG = DASHBOARD_SURFACE
 CHAT_BUBBLE_SYSTEM_BG = DASHBOARD_BACKDROP
@@ -98,10 +99,9 @@ QWidget#glassPanelInset, QFrame#glassPanelInset {{
     background: transparent;
     border: 0;
 }}
-QTextEdit#chatComposer, QWidget#chatQuickCommandsBody {{
-    background: {GLASS_BG_STRONG};
-    border: 1px solid {GLASS_BORDER};
-    border-radius: 16px;
+QWidget#chatQuickCommandsBody {{
+    background: transparent;
+    border: 0;
 }}
 QPushButton#secondaryButton {{
     background: {GLASS_BG_STRONG};
@@ -679,6 +679,11 @@ QLineEdit#weatherCityEdit {
     min-height: 0;
 }
 
+QWidget#chatTranscriptColumn, QWidget#chatMessageRow,
+QWidget#chatColumn, QWidget#chatQuickCommands {{
+    background: transparent;
+    border: 0;
+}}
 QScrollArea#chatTranscript {
     background: transparent;
     border: 0;
@@ -920,15 +925,15 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 }
 /* ---------- Music card: reference layout ---------- */
 QPushButton#mediaPlayButton {
-    background: TEXT_PRIMARY;
+    background: ACCENT_SOLID;
     border: 0;
     border-radius: 27px;
 }
 QPushButton#mediaPlayButton:hover {
-    background: #FFFFFF;
+    background: #F2D3B6;
 }
 QPushButton#mediaPlayButton:pressed {
-    background: ACCENT_SOLID;
+    background: #D9AE85;
 }
 QPushButton#mediaButton {
     background: rgba(255, 255, 255, 12);

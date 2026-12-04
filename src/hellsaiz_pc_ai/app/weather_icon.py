@@ -145,6 +145,10 @@ class WeatherIconWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(0, 0, self.width(), self.height())
         if self._renderer is None:
+            # The emoji fallback must match the SVG footprint, not the default font.
+            font = painter.font()
+            font.setPixelSize(max(18, int(min(self.width(), self.height()) * 0.82)))
+            painter.setFont(font)
             painter.setPen(QColor("#A6A29C" if self._dimmed else "#F2EFEA"))
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, FALLBACK_TEXT)
             painter.end()

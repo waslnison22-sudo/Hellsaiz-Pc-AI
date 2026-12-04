@@ -44,6 +44,7 @@ from hellsaiz_pc_ai.tools.public_info import (
 
 from hellsaiz_pc_ai.app.theme import (
     ACCENT_SOLID,
+    TEXT_ON_ACCENT,
     GLASS_BORDER,
     DASHBOARD_SURFACE,
     CARD_PADDING,
@@ -707,7 +708,7 @@ class DashboardPage(QWidget):
         controls_row.addWidget(self._media_back_button)
         self._media_play_button = QPushButton()
         self._media_play_button.setObjectName("mediaPlayButton")
-        self._media_play_button.setIcon(media_play_icon())
+        self._media_play_button.setIcon(media_play_icon(TEXT_ON_ACCENT))
         self._media_play_button.setToolTip("Играть или пауза")
         self._media_play_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._media_play_button.setFixedSize(54, 54)
@@ -723,6 +724,9 @@ class DashboardPage(QWidget):
             button.setFixedSize(40, 40)
         media_card.layout().addLayout(controls_row)
 
+        self._media_misses = 0
+        self._media_sticky = False
+        self._cache_restored = False
         self._pulse_timer = QTimer(self)
         self._pulse_timer.setInterval(60)
         self._pulse_timer.timeout.connect(self._advance_pulse)
@@ -755,8 +759,11 @@ class DashboardPage(QWidget):
         position = min(self._media_position_seconds, duration if duration else self._media_position_seconds)
         self._media_elapsed.setText(self.format_clock(position))
         self._media_duration.setText(self.format_clock(duration))
+        has_duration = duration > 0
+        self._media_progress.setVisible(has_duration)
+        self._media_duration.setVisible(has_duration)
         self._media_progress.set_progress(
-            (position / duration) if duration > 0 else 0.0
+            (position / duration) if has_duration else 0.0
         )
 
     def _advance_media_progress(self) -> None:
@@ -896,7 +903,12 @@ class DashboardPage(QWidget):
         return user_data_dir() / "media_last.json"
 
     def _restore_cached_track(self) -> None:
-        """Show the last known track when the player is not running."""
+        """Show the last known track once, when the player is not running."""
+        if getattr(self, "_cache_restored", False):
+            return
+        self._cache_restored = True
+        if getattr(self, "_media_sticky", False):
+            return
         from hellsaiz_pc_ai.app.media_cache import load_track
 
         cached = load_track(self._media_cache_file())
@@ -950,7 +962,11 @@ class DashboardPage(QWidget):
             self._media_playing = session.status == "играет"
             self._store_cached_track(session)
             self._set_pulse_playing(self._media_playing)
-            icon = media_pause_icon() if self._media_playing else media_play_icon()
+            icon = (
+                media_pause_icon(TEXT_ON_ACCENT)
+                if self._media_playing
+                else media_play_icon(TEXT_ON_ACCENT)
+            )
             self._media_play_button.setIcon(icon)
             return
         misses = getattr(self, "_media_misses", 0) + 1
@@ -990,12 +1006,13 @@ class DashboardPage(QWidget):
             self._player_state.setText("плеер не отвечает")
 
     def _toggle_media(self) -> None:
-        self._media_playing = not self._media_playing
-        icon = media_pause_icon() if self._media_playing else media_play_icon()
-        self._media_play_button.setIcon(icon)
+        # The session stays the single source of truth: no optimistic flip, the
+        # next poll (<=2 s) updates icon, status and timeline together.
         self._send_media_command("toggle")
-        return
-        self._media_state.setText(
+
+    def _media_state_text(self) -> None:
+        _ = (
+
             "Состояние: играет" if self._media_playing else "Состояние: пауза"
         )
         self._send_media_command("toggle")

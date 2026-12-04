@@ -77,13 +77,23 @@ def test_nested_glass_insets_stay_transparent():
     assert "border: 0" in inset_block
 
 
-def test_chat_composer_and_chips_use_the_stronger_glass_tint():
-    from hellsaiz_pc_ai.app.theme import GLASS_BG_STRONG
+def test_chat_chips_have_no_frame_and_composer_is_transparent():
+    """Chips sit on the page, the composer keeps its own capsule."""
+    sheet = build_dark_stylesheet()
+    assert "QWidget#chatQuickCommandsBody {" in sheet
+    assert "QTextEdit#chatComposer {" in sheet
+    assert "chatQuickCommandsBody {\n    background: transparent" in sheet
 
-    stylesheet = build_dark_stylesheet()
 
-    composer_block = stylesheet.rsplit("QTextEdit#chatComposer", 1)[1].split("}", 1)[0]
-    assert GLASS_BG_STRONG in composer_block
-    chips_block = stylesheet.rsplit("QWidget#chatQuickCommandsBody", 1)[1].split("}", 1)[0]
-    assert GLASS_BG_STRONG in chips_block
-    assert "border-color: rgba(255, 255, 255, 60)" in stylesheet
+def test_chat_chips_are_frameless_and_the_composer_is_transparent():
+    """The chips row must not look like a boxed panel inside the chat."""
+    sheet = build_dark_stylesheet()
+
+    chips_block = sheet.rsplit("QWidget#chatQuickCommandsBody", 1)[1].split("}", 1)[0]
+    assert "background: transparent" in chips_block
+    assert "border: 0" in chips_block
+
+    composer_block = sheet.rsplit("QTextEdit#chatComposer", 1)[1].split("}", 1)[0]
+    assert "background: transparent" in composer_block
+    assert "border: 0" in composer_block
+
