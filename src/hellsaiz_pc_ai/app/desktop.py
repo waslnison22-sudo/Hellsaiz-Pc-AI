@@ -903,7 +903,11 @@ def main() -> int:
     clear_button.setCursor(Qt.CursorShape.PointingHandCursor)
     clear_button.setFixedSize(34, 34)
     header_row.addWidget(clear_button)
+    from hellsaiz_pc_ai.app.chat_status import ChatStatusBar
+
+    chat_status_bar = ChatStatusBar()
     home_layout.addWidget(chat_header_panel)
+    home_layout.addWidget(chat_status_bar)
 
     from hellsaiz_pc_ai.app.mini_ai import create_mini_ai
 
@@ -939,6 +943,7 @@ def main() -> int:
 
     def set_chat_status(state: str) -> None:
         chat_header_status.setText(state)
+        chat_status_bar.set_state(state)
 
     capabilities_panel = QFrame()
     capabilities_panel.setObjectName("profilePanel")

@@ -1208,6 +1208,15 @@ QLabel#lastReplyHint {
     font-size: 11px;
     font-weight: 600;
 }
+
+QWidget#chatStatusBar {
+    background: transparent;
+}
+QLabel#chatStatusText {
+    color: TEXT_SECONDARY;
+    font-size: 11px;
+    font-weight: 600;
+}
 """
 
 
