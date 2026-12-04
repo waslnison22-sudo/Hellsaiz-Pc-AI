@@ -341,13 +341,12 @@ def main() -> int:
             QPixmap,
         )
         from PySide6.QtWidgets import (
-    QFormLayout,
-    QSlider,
             QApplication,
             QButtonGroup,
             QCheckBox,
             QComboBox,
             QFileDialog,
+            QFormLayout,
             QFrame,
             QHBoxLayout,
             QLabel,
@@ -359,6 +358,7 @@ def main() -> int:
             QScrollArea,
             QPushButton,
             QSplashScreen,
+            QSlider,
             QStackedLayout,
             QStyle,
             QSystemTrayIcon,
@@ -2554,6 +2554,127 @@ def main() -> int:
     companion_model_combo = QComboBox()
     companion_model_combo.setToolTip("Модель компаньона: PNGTuber-пак из ZIP")
 
+    companion_cards_host = QWidget()
+    companion_cards_host.setObjectName("companionCards")
+    companion_cards_row = QHBoxLayout(companion_cards_host)
+    companion_cards_row.setContentsMargins(0, 0, 0, 0)
+    companion_cards_row.setSpacing(8)
+
+    companion_card_buttons: dict[str, QToolButton] = {}
+
+    def _card_icon(item: dict) -> Any:
+        from PySide6.QtGui import QPixmap
+
+        preview = str(item.get("preview") or "")
+        pixmap = QPixmap(preview) if preview else QPixmap()
+        if pixmap.isNull():
+            from hellsaiz_pc_ai.app.ui_icons import media_play_icon
+
+            return media_play_icon()
+        return pixmap.scaled(
+            72, 72, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
+
+    def _rebuild_companion_cards(active_id: str) -> None:
+        from PySide6.QtWidgets import QToolButton as _ToolButton
+
+        from hellsaiz_pc_ai.companion.pngtuber import list_installed_models
+
+        while companion_cards_row.count():
+            item = companion_cards_row.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        companion_card_buttons.clear()
+
+        builtin = _ToolButton()
+        builtin.setObjectName("companionCard")
+        builtin.setText("Встроенная")
+        builtin.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        builtin.setCheckable(True)
+        builtin.setChecked(not active_id)
+        builtin.setIconSize(QSize(72, 72))
+        builtin.setFixedSize(96, 108)
+        builtin.setCursor(Qt.CursorShape.PointingHandCursor)
+        builtin.clicked.connect(lambda: activate_companion_model(""))
+        companion_cards_row.addWidget(builtin)
+        companion_card_buttons[""] = builtin
+
+        for entry in list_installed_models(companion_models_dir):
+            model_id = str(entry.get("model_id") or "")
+            card = _ToolButton()
+            card.setObjectName("companionCard")
+            card.setText(str(entry.get("display_name") or model_id)[:16])
+            card.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            card.setIcon(QIcon(_card_icon(entry)))
+            card.setIconSize(QSize(72, 72))
+            card.setCheckable(True)
+            card.setChecked(model_id == active_id)
+            card.setFixedSize(96, 108)
+            card.setToolTip(str(entry.get("path") or ""))
+            card.setCursor(Qt.CursorShape.PointingHandCursor)
+            card.clicked.connect(lambda _checked=False, mid=model_id: activate_companion_model(mid))
+            companion_cards_row.addWidget(card)
+            companion_card_buttons[model_id] = card
+        companion_cards_row.addStretch(1)
+
+    def activate_companion_model(model_id: str) -> None:
+        _write_active_model(model_id)
+        _load_companion_model(model_id)
+        companion_model_combo.blockSignals(True)
+        index = companion_model_combo.findData(model_id)
+        companion_model_combo.setCurrentIndex(index if index >= 0 else 0)
+        companion_model_combo.blockSignals(False)
+        _rebuild_companion_cards(model_id)
+
+    def reveal_companion_model() -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        model_id = _read_active_model()
+        if not model_id:
+            return
+        from hellsaiz_pc_ai.companion.pngtuber import list_installed_models
+
+        for entry in list_installed_models(companion_models_dir):
+            if entry.get("model_id") == model_id:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(entry.get("path"))))
+                return
+
+    def delete_companion_model() -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from hellsaiz_pc_ai.companion.pngtuber import ModelImportError, delete_model
+
+        model_id = _read_active_model()
+        if not model_id:
+            QMessageBox.information(window, "Модель", "Встроенную модель удалить нельзя.")
+            return
+        answer = QMessageBox.question(
+            window,
+            "Удалить модель",
+            f"Удалить модель «{model_id}» из библиотеки?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            delete_model(companion_models_dir, model_id)
+        except (ModelImportError, OSError) as exc:
+            QMessageBox.warning(window, "Не удалось удалить", str(exc))
+            return
+        activate_companion_model("")
+
+    companion_model_actions = QHBoxLayout()
+    reveal_button = QPushButton("Показать в папке")
+    reveal_button.setObjectName("secondaryButton")
+    reveal_button.clicked.connect(reveal_companion_model)
+    delete_button = QPushButton("Удалить модель")
+    delete_button.setObjectName("secondaryButton")
+    delete_button.clicked.connect(delete_companion_model)
+    companion_model_actions.addWidget(reveal_button)
+    companion_model_actions.addWidget(delete_button)
+    companion_model_actions.addStretch(1)
+
     def refresh_companion_models(selected: str | None = None) -> None:
         from hellsaiz_pc_ai.companion.pngtuber import list_installed_models
 
@@ -2566,6 +2687,7 @@ def main() -> int:
         index = companion_model_combo.findData(active)
         companion_model_combo.setCurrentIndex(index if index >= 0 else 0)
         companion_model_combo.blockSignals(False)
+        _rebuild_companion_cards(active)
 
     def switch_companion_model() -> None:
         model_id = str(companion_model_combo.currentData() or "")
@@ -2680,6 +2802,8 @@ def main() -> int:
 
     persona_button.clicked.connect(open_persona_dialog)
     appearance_tab_layout.addWidget(persona_button)
+    appearance_tab_layout.addWidget(companion_cards_host)
+    appearance_tab_layout.addLayout(companion_model_actions)
     appearance_tab_layout.addWidget(companion_model_combo)
     appearance_tab_layout.addWidget(import_button)
 

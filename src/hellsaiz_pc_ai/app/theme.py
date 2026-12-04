@@ -1217,6 +1217,27 @@ QLabel#chatStatusText {
     font-size: 11px;
     font-weight: 600;
 }
+
+QWidget#companionCards {
+    background: transparent;
+}
+QToolButton#companionCard {
+    background: SURFACE_2;
+    border: 1px solid HAIRLINE;
+    border-radius: 14px;
+    color: TEXT_SECONDARY;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 4px;
+}
+QToolButton#companionCard:hover {
+    background: SURFACE_3;
+    color: TEXT_PRIMARY;
+}
+QToolButton#companionCard:checked {
+    border: 1px solid ACCENT_SOLID;
+    color: TEXT_PRIMARY;
+}
 """
 
 
