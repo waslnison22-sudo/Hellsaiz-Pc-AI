@@ -410,6 +410,17 @@ class CommandRouter:
             # Собирается на улицу — сначала погода, город по умолчанию.
             return self._execute("get_weather", {"city": DEFAULT_CITY}, confirm)
 
+        if command in {
+            "прочитай экран",
+            "что на экране",
+            "прочитай что на экране",
+            "прочитай текст с экрана",
+            "скриншот текст",
+        }:
+            from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
+
+            return format_answer(read_screen())
+
         if command in {"помощь", "команды", "список команд", "что умеешь", "help", "/help"}:
             return HELP_TEXT
 

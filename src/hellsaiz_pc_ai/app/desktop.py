@@ -341,6 +341,7 @@ def main() -> int:
             QPixmap,
         )
         from PySide6.QtWidgets import (
+    QFormLayout,
     QSlider,
             QApplication,
             QButtonGroup,
@@ -397,8 +398,12 @@ def main() -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     try:
+        from logging.handlers import RotatingFileHandler
+
         _startup_log_path = Path(tempfile.gettempdir()) / "HellsaizPC_AI-app-startup.log"
-        _startup_handler = logging.FileHandler(_startup_log_path, encoding="utf-8")
+        _startup_handler = RotatingFileHandler(
+            _startup_log_path, maxBytes=2 * 1024 * 1024, backupCount=2, encoding="utf-8"
+        )
         _startup_handler.setFormatter(
             logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
         )
@@ -761,9 +766,15 @@ def main() -> int:
                         from hellsaiz_pc_ai.speech.output import SpeechOutputRouter
                         from hellsaiz_pc_ai.speech.sapi5 import Sapi5Synthesizer
 
+                        from hellsaiz_pc_ai.speech import tts_engines
+
+                        prefs = tts_engines.load_prefs(
+                            tts_engines.prefs_path(settings.workflows_path.parent)
+                        )
+                        sapi_voice = prefs.voice if prefs.engine == "sapi5" and prefs.voice else self.voice_name
                         speakers = {
                             "sapi5": Sapi5Synthesizer(
-                                self.voice_name,
+                                sapi_voice,
                                 self.tts_profile["rate"],
                                 self.tts_profile["volume"],
                             )
@@ -779,6 +790,13 @@ def main() -> int:
                         if selected_model is not None:
                             speakers["piper"] = PiperSynthesizer(selected_model.model_path)
                         preferred_tts = str(self.assistant_profile.get("tts_engine") or "sapi5").casefold()
+                        if prefs.engine == "piper" and prefs.voice:
+                            piper_match = next(
+                                (v for v in voice_models if v.voice_id == prefs.voice), None
+                            )
+                            if piper_match is not None:
+                                speakers["piper"] = PiperSynthesizer(piper_match.model_path)
+                                preferred_tts = "piper"
                         if preferred_tts not in {"sapi5", "piper"}:
                             preferred_tts = "sapi5"
                         fallback_tts = "sapi5" if preferred_tts == "piper" else "piper"
@@ -871,6 +889,13 @@ def main() -> int:
 
     ai_button.toggled.connect(on_ai_toggled)
 
+    mini_button = QPushButton("AI+")
+    mini_button.setObjectName("secondaryButton")
+    mini_button.setToolTip("Мини-окно ИИ (Ctrl+Shift+Space)")
+    mini_button.setCursor(Qt.CursorShape.PointingHandCursor)
+    mini_button.setFixedHeight(28)
+    header_row.addWidget(mini_button)
+
     clear_button = QPushButton()
     clear_button.setIcon(trash_icon())
     clear_button.setObjectName("ghostButton")
@@ -879,6 +904,37 @@ def main() -> int:
     clear_button.setFixedSize(34, 34)
     header_row.addWidget(clear_button)
     home_layout.addWidget(chat_header_panel)
+
+    from hellsaiz_pc_ai.app.mini_ai import create_mini_ai
+
+    def mini_ai_answer(question: str) -> str:
+        """Answer inside the mini window without touching the main transcript."""
+        try:
+            routed = router.route(question)
+        except Exception as exc:  # noqa: BLE001
+            logging.exception("Mini-AI router failed")
+            return f"Ошибка: {exc}"
+        if routed:
+            return routed
+        if assistant is not None and SWITCHES.ai_enabled:
+            try:
+                return assistant.reply(question)
+            except Exception as exc:  # noqa: BLE001
+                return f"ИИ недоступен: {exc}"
+        from hellsaiz_pc_ai.app import local_talk
+
+        return local_talk.reply(question)
+
+    def send_to_main_chat(text: str) -> None:
+        show_chat_message("assistant", text)
+        page_stack.setCurrentIndex(2)
+
+    mini_ai_window = create_mini_ai(
+        window,
+        on_ask=mini_ai_answer,
+        on_send_main=send_to_main_chat,
+    )
+    mini_button.clicked.connect(mini_ai_window.toggle)
 
     def set_chat_status(state: str) -> None:
         chat_header_status.setText(state)
@@ -945,6 +1001,14 @@ def main() -> int:
     transcript = ChatTranscript()
     home_layout.addWidget(transcript, 1)
     toast = Toast(home_page)
+
+    def read_screen_into_chat() -> None:
+        """Capture the screen, OCR it and drop the summary into the chat."""
+        from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
+
+        result = read_screen()
+        show_chat_message("assistant", format_answer(result))
+        page_stack.setCurrentIndex(2)
 
     def show_chat_message(role: str, message: str) -> None:
         now = datetime.now()
@@ -1182,6 +1246,7 @@ def main() -> int:
         ("Погода", "какая погода?"),
         ("Открой блокнот", "открой блокнот"),
         ("Напомни", "напомни "),
+        ("Что на экране", "прочитай экран"),
     ):
         quick_button = QPushButton(quick_label)
         if quick_label == "Что я умею":
@@ -1978,6 +2043,77 @@ def main() -> int:
     voices_description.setWordWrap(True)
     voices_description.setStyleSheet("color:#A6A29C;")
     voices_layout.addWidget(voices_description)
+    from hellsaiz_pc_ai.speech import tts_engines
+
+    tts_prefs_path = tts_engines.prefs_path(settings.workflows_path.parent)
+    tts_prefs = tts_engines.load_prefs(tts_prefs_path)
+    engine_box = QWidget()
+    engine_form = QFormLayout(engine_box)
+    engine_form.setContentsMargins(0, 0, 0, 8)
+    engine_form.setSpacing(8)
+    tts_engine_combo = QComboBox()
+    for engine in tts_engines.list_engines(settings.workflows_path.parent / "voices"):
+        label = engine.title if engine.available else f"{engine.title} — недоступен"
+        tts_engine_combo.addItem(label, engine.engine_id)
+        if not engine.available:
+            index = tts_engine_combo.count() - 1
+            tts_engine_combo.model().item(index).setEnabled(False)
+    selected_engine_index = tts_engine_combo.findData(tts_prefs.engine)
+    tts_engine_combo.setCurrentIndex(selected_engine_index if selected_engine_index >= 0 else 0)
+    tts_voice_combo = QComboBox()
+    tts_status = QLabel(tts_engines.describe(tts_prefs, settings.workflows_path.parent / "voices"))
+    tts_status.setObjectName("secondaryText")
+    tts_status.setWordWrap(True)
+
+    def refresh_tts_voices(engine_id: str, preferred_voice: str = "") -> None:
+        engine = tts_engines.get_engine(engine_id, settings.workflows_path.parent / "voices")
+        tts_voice_combo.blockSignals(True)
+        tts_voice_combo.clear()
+        if engine is not None:
+            for voice in engine.voices:
+                tts_voice_combo.addItem(voice.name, voice.voice_id)
+        index = tts_voice_combo.findData(preferred_voice)
+        tts_voice_combo.setCurrentIndex(index if index >= 0 else (0 if tts_voice_combo.count() else -1))
+        tts_voice_combo.blockSignals(False)
+
+    refresh_tts_voices(tts_prefs.engine, tts_prefs.voice)
+    engine_form.addRow("Движок озвучки", tts_engine_combo)
+    engine_form.addRow("Голос", tts_voice_combo)
+
+    def save_tts_prefs() -> None:
+        prefs = tts_engines.VoicePrefs(
+            engine=str(tts_engine_combo.currentData() or "sapi5"),
+            voice=str(tts_voice_combo.currentData() or ""),
+        )
+        tts_engines.save_prefs(tts_prefs_path, prefs)
+        tts_status.setText(tts_engines.describe(prefs, settings.workflows_path.parent / "voices"))
+
+    def test_tts_voice() -> None:
+        prefs = tts_engines.VoicePrefs(
+            engine=str(tts_engine_combo.currentData() or "sapi5"),
+            voice=str(tts_voice_combo.currentData() or ""),
+        )
+        try:
+            used = tts_engines.preview(
+                "Привет. Это проверка голоса Hellsaiz.", prefs,
+                settings.workflows_path.parent / "voices",
+            )
+            tts_status.setText(f"Проверено: {used}")
+        except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
+            tts_status.setText(f"Голос не сработал: {exc}")
+
+    tts_engine_combo.currentIndexChanged.connect(
+        lambda _index: refresh_tts_voices(str(tts_engine_combo.currentData() or "sapi5"))
+    )
+    tts_engine_combo.currentIndexChanged.connect(lambda _index: save_tts_prefs())
+    tts_voice_combo.currentIndexChanged.connect(lambda _index: save_tts_prefs())
+    test_voice_button = QPushButton("Проверить голос")
+    test_voice_button.setObjectName("secondaryButton")
+    test_voice_button.clicked.connect(test_tts_voice)
+    engine_form.addRow("", test_voice_button)
+    voices_layout.addWidget(engine_box)
+    voices_layout.addWidget(tts_status)
+
     voices_hint = QLabel(
         "Совет: голос Денис звучит механически — попробуй Дмитрия, Ирину или Руслана из списка."
     )
@@ -4492,6 +4628,8 @@ def main() -> int:
                 )
             )
 
+        hotkey_bindings.setdefault("ctrl+shift+space", mini_ai_window.toggle)
+        hotkey_bindings.setdefault("ctrl+shift+s", read_screen_into_chat)
         hotkey_service = GlobalHotkeyService(hotkey_bindings)
         try:
             hotkey_service.start()

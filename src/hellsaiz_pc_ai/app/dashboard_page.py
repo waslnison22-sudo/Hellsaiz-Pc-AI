@@ -890,6 +890,37 @@ class DashboardPage(QWidget):
             return False
         return getattr(session, "has_track", False)
 
+    def _media_cache_file(self):
+        from hellsaiz_pc_ai.config import user_data_dir
+
+        return user_data_dir() / "media_last.json"
+
+    def _restore_cached_track(self) -> None:
+        """Show the last known track when the player is not running."""
+        from hellsaiz_pc_ai.app.media_cache import load_track
+
+        cached = load_track(self._media_cache_file())
+        if cached is None:
+            return
+        self._media_track.setText(cached.display_line())
+        self._media_artist.setText("последний трек · плеер не запущен")
+        self._set_cover(b"", True)
+        self._media_sticky = False
+
+    def _store_cached_track(self, session: object) -> None:
+        from hellsaiz_pc_ai.app.media_cache import CachedTrack, save_track
+
+        save_track(
+            self._media_cache_file(),
+            CachedTrack(
+                title=str(getattr(session, "title", "") or ""),
+                artist=str(getattr(session, "artist", "") or ""),
+                status=str(getattr(session, "status", "") or ""),
+                position_seconds=float(getattr(session, "position_seconds", 0.0) or 0.0),
+                duration_seconds=float(getattr(session, "duration_seconds", 0.0) or 0.0),
+            ),
+        )
+
     def _apply_media_session(self, session: object) -> None:
         """Update the player card from a session snapshot (no blocking IO).
 
@@ -917,6 +948,7 @@ class DashboardPage(QWidget):
                 float(getattr(session, "duration_seconds", 0.0) or 0.0),
             )
             self._media_playing = session.status == "играет"
+            self._store_cached_track(session)
             self._set_pulse_playing(self._media_playing)
             icon = media_pause_icon() if self._media_playing else media_play_icon()
             self._media_play_button.setIcon(icon)
@@ -943,6 +975,7 @@ class DashboardPage(QWidget):
             button.setEnabled(False)
 
     def _start_player_watch(self) -> None:
+        self._restore_cached_track() if not getattr(self, "_media_sticky", False) else None
         self._refresh_now_playing()
         if not self._player_timer.isActive():
             self._player_timer.start()
