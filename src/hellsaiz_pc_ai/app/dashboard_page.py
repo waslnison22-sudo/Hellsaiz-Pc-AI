@@ -43,6 +43,8 @@ from hellsaiz_pc_ai.tools.public_info import (
 )
 
 from hellsaiz_pc_ai.app.theme import (
+    ACCENT_HOVER,
+    ACCENT_PRESSED,
     ACCENT_SOLID,
     TEXT_ON_ACCENT,
     GLASS_BORDER,
@@ -721,10 +723,10 @@ class DashboardPage(QWidget):
         self._media_play_button.setIcon(media_play_icon(TEXT_ON_ACCENT))
         self._media_play_button.setToolTip("Играть или пауза")
         self._media_play_button.setStyleSheet(
-            "QPushButton { background: #E8C29E; border: 0; border-radius: 24px;"
-            " padding: 0; }"
-            "QPushButton:hover { background: #F2D3B6; }"
-            "QPushButton:pressed { background: #D9AE85; }"
+            f"QPushButton {{ background: {ACCENT_SOLID}; border: 0; border-radius: 24px;"
+            f" padding: 0; }}"
+            f"QPushButton:hover {{ background: {ACCENT_HOVER}; }}"
+            f"QPushButton:pressed {{ background: {ACCENT_PRESSED}; }}"
         )
         self._media_play_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._media_play_button.setFixedSize(48, 48)
