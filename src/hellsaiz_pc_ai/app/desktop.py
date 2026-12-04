@@ -936,6 +936,7 @@ def main() -> int:
     )
     mini_button.clicked.connect(mini_ai_window.toggle)
 
+
     def set_chat_status(state: str) -> None:
         chat_header_status.setText(state)
 
@@ -4359,6 +4360,61 @@ def main() -> int:
     window.setCentralWidget(root)
     show_page("Главная" if "Главная" in title_to_index else page_titles[0])
 
+    from hellsaiz_pc_ai.app.command_palette import CommandPalette, PaletteAction
+
+    command_palette = CommandPalette(window)
+
+    def palette_actions() -> list[PaletteAction]:
+        return [
+            PaletteAction(
+                "palette-home", "Главная", "Хаб: погода, музыка, команды", "домой старт",
+                lambda: show_page("Главная"),
+            ),
+            PaletteAction(
+                "palette-chat", "Чат", "Диалог с ассистентом", "сообщения диалог",
+                lambda: show_page("Чат"),
+            ),
+            PaletteAction(
+                "palette-scenarios", "Сценарии", "Автоматизации и триггеры", "сценарий автоматизация",
+                lambda: show_page("Сценарии"),
+            ),
+            PaletteAction(
+                "palette-voices", "Голоса", "STT и TTS", "озвучка речь микрофон",
+                lambda: show_page("Голоса"),
+            ),
+            PaletteAction(
+                "palette-settings", "Настройки", "Параметры приложения", "конфиг параметры",
+                lambda: show_page("Настройки"),
+            ),
+            PaletteAction(
+                "palette-screen", "Прочитай экран", "OCR текущего экрана", "скриншот распознать ocr",
+                read_screen_into_chat,
+            ),
+            PaletteAction(
+                "palette-mini", "Открыть мини-ИИ", "Быстрый вопрос поверх окон", "мини окно ai",
+                mini_ai_window.toggle,
+            ),
+            PaletteAction(
+                "palette-clear-chat", "Очистить чат", "Удалить историю текущего диалога",
+                "стереть очистить удалить", clear_button.click,
+            ),
+        ]
+
+    def open_command_palette() -> None:
+        command_palette.set_actions(palette_actions())
+        center = window.frameGeometry().center()
+        command_palette.move(center.x() - command_palette.width() // 2, center.y() - command_palette.height() // 3)
+        command_palette.show()
+        command_palette.input.setFocus()
+
+    top_bar_hint = QPushButton("Ctrl K")
+    top_bar_hint.setObjectName("shortcutChip")
+    top_bar_hint.setToolTip("Палитра команд")
+    top_bar_hint.setCursor(Qt.CursorShape.PointingHandCursor)
+    top_bar_hint.setFixedHeight(24)
+    top_bar_hint.clicked.connect(open_command_palette)
+    top_bar_layout.insertWidget(1, top_bar_hint)
+
     # Subtle hover/press feedback for the themed button families.
     for themed_button in window.findChildren(QPushButton):
         if themed_button.objectName() in {"secondaryButton", "navPill", "ghostButton"}:
@@ -4638,6 +4694,7 @@ def main() -> int:
             )
 
         hotkey_bindings.setdefault("ctrl+shift+space", mini_ai_window.toggle)
+        hotkey_bindings.setdefault("ctrl+k", open_command_palette)
         hotkey_bindings.setdefault("ctrl+shift+s", read_screen_into_chat)
         hotkey_service = GlobalHotkeyService(hotkey_bindings)
         try:

@@ -1186,10 +1186,18 @@ class DashboardPage(QWidget):
         self._last_reply_time = QLabel("")
         self._last_reply_time.setObjectName("lastReplyTime")
         card.layout().addWidget(self._last_reply_time)
+        self._last_reply_hint = QLabel("Продолжить чат →")
+        self._last_reply_hint.setObjectName("lastReplyHint")
+        self._last_reply_hint.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._last_reply_hint.hide()
+        card.layout().addWidget(self._last_reply_hint)
         card.layout().addStretch(1)
         logging.info("DashboardPage ctor: last reply card done.")
 
     def set_last_reply(self, text: str, when: datetime | None = None) -> None:
+        hint = getattr(self, "_last_reply_hint", None)
+        if hint is not None:
+            hint.setVisible(bool(str(text or "").strip()))
         """Called from the desktop shell whenever the assistant answers."""
         clean = " ".join((text or "").split())
         if clean:

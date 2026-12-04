@@ -625,6 +625,20 @@ QToolTip {
 QWidget#topBar {
     background: transparent;
 }
+QPushButton#shortcutChip {
+    background: rgba(255, 255, 255, 10);
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 8px;
+    color: TEXT_SECONDARY;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 10px;
+}
+QPushButton#shortcutChip:hover {
+    background: rgba(255, 255, 255, 20);
+    color: TEXT_PRIMARY;
+}
 QFrame#navRail {
     background: SURFACE_1;
     border: 1px solid HAIRLINE;
@@ -1188,6 +1202,12 @@ QPushButton#cardIconButton:hover {
     color: #F2EFEA;
 }
 
+
+QLabel#lastReplyHint {
+    color: ACCENT_SOLID;
+    font-size: 11px;
+    font-weight: 600;
+}
 """
 
 
