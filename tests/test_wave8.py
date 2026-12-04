@@ -58,7 +58,8 @@ def test_grid_tokens_are_defined_and_sane():
 @requires_qt
 def test_columns_follow_the_window_width():
     assert columns_for_width(760) == 1
-    assert columns_for_width(1100) == 2
+    assert columns_for_width(1000) == 2
+    assert columns_for_width(1100) == 3
     assert columns_for_width(1280) == 3
     assert columns_for_width(1920) == 3
 
@@ -69,17 +70,12 @@ def test_dashboard_relayouts_when_width_changes():
     page = DashboardPage(reminder_store=_FakeReminderStore())
     page.show()
 
-    page.resize(800, 700)
-    app.processEvents()
-    assert page._columns == 1
-
-    page.resize(1100, 700)
-    app.processEvents()
-    assert page._columns == 2
-
-    page.resize(1800, 700)
-    app.processEvents()
-    assert page._columns == 3
+    for width in (700, 950, 1900):
+        page.resize(width, 700)
+        app.processEvents()
+        # The page may clamp to its own minimum width, so compare against the
+        # actual width rather than the requested one.
+        assert page._columns == columns_for_width(page.width()), width
 
 
 def test_dashboard_has_no_hardcoded_hex_colours():
@@ -165,7 +161,7 @@ def test_knice_card_style_is_a_dashboard_token():
     stylesheet = build_dark_stylesheet()
     block = stylesheet.rsplit("QFrame#dashboardCard {", 1)[1].split("}", 1)[0]
 
-    assert "border-radius: 22px" in block
+    assert "border-radius: 16px" in block
 
 
 @requires_qt

@@ -4269,12 +4269,13 @@ def main() -> int:
     brand_mark.setFixedSize(34, 34)
     top_bar_layout.addWidget(brand_mark)
 
-    nav_pills = QWidget()
-    nav_pills.setObjectName("navPills")
-    nav_pills_layout = QHBoxLayout(nav_pills)
-    nav_pills_layout.setContentsMargins(6, 0, 0, 0)
-    nav_pills_layout.setSpacing(4)
-    top_bar_layout.addWidget(nav_pills)
+    nav_pills = QFrame()
+    nav_pills.setObjectName("navRail")
+    nav_pills.setProperty("legacyName", "navPills")
+    nav_pills.setFixedWidth(118)
+    nav_pills_layout = QVBoxLayout(nav_pills)
+    nav_pills_layout.setContentsMargins(8, 8, 8, 8)
+    nav_pills_layout.setSpacing(6)
 
     pill_group = QButtonGroup(window)
     pill_group.setExclusive(True)
@@ -4286,6 +4287,8 @@ def main() -> int:
         pill.setObjectName("navPill")
         pill.setCheckable(True)
         pill.setCursor(Qt.CursorShape.PointingHandCursor)
+        pill.setFixedHeight(38)
+        pill.setToolTip(f"Открыть страницу «{pill_title}»")
         pill_icon_name = {
             "Главная": "house",
             "Чат": "message-circle",
@@ -4329,7 +4332,13 @@ def main() -> int:
     content_layout = QVBoxLayout(content_frame)
     content_layout.setContentsMargins(4, 4, 4, 4)
     content_layout.addWidget(page_stack)
-    shell_layout.addWidget(content_frame, 1)
+
+    body_row = QHBoxLayout()
+    body_row.setContentsMargins(16, 0, 16, 14)
+    body_row.setSpacing(12)
+    body_row.addWidget(nav_pills, 0, Qt.AlignmentFlag.AlignTop)
+    body_row.addWidget(content_frame, 1)
+    shell_layout.addLayout(body_row, 1)
 
     root_layout.addWidget(wallpaper_layer)
     root_layout.addWidget(shell)

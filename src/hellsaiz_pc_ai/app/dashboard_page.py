@@ -504,6 +504,26 @@ class DashboardPage(QWidget):
             self._grid.setRowMinimumHeight(row, needed)
         # Spare vertical space belongs to the page bottom, not to the cards.
         self._grid.setRowStretch(card_rows, 1)
+        QTimer.singleShot(30, self._sync_card_minimums)
+
+    def _sync_card_minimums(self) -> None:
+        """Recompute card minimums with the widths the grid actually applied."""
+        rows_needed: dict[int, int] = {}
+        for index, card in enumerate(self._cards):
+            layout = card.layout()
+            if layout is None:
+                continue
+            card.setMinimumHeight(0)
+            layout.activate()
+            height = layout.heightForWidth(card.width())
+            if height <= 0:
+                height = layout.sizeHint().height()
+            card.setMinimumHeight(max(1, height))
+            row = index // max(1, self._columns)
+            rows_needed[row] = max(rows_needed.get(row, 0), height)
+        for row, height in rows_needed.items():
+            self._grid.setRowMinimumHeight(row, height)
+        self._grid.invalidate()
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
@@ -601,7 +621,7 @@ class DashboardPage(QWidget):
 
         weather_note = QLabel("")
         weather_note.setObjectName("dashboardCardNote")
-        weather_note.setWordWrap(True)
+        weather_note.setWordWrap(False)
         weather_note.setMinimumHeight(20)
         weather_card.layout().addWidget(weather_note)
         self._weather_note = weather_note
@@ -687,11 +707,11 @@ class DashboardPage(QWidget):
         cover_column.setSpacing(2)
         self._media_track = QLabel("Яндекс Музыка не запущена")
         self._media_track.setObjectName("mediaTrack")
-        self._media_track.setWordWrap(True)
+        self._media_track.setWordWrap(False)
         cover_column.addWidget(self._media_track)
         self._media_artist = QLabel("Нажми на обложку — открою плеер")
         self._media_artist.setObjectName("mediaArtist")
-        self._media_artist.setWordWrap(True)
+        self._media_artist.setWordWrap(False)
         cover_column.addWidget(self._media_artist)
         cover_column.addStretch(1)
         cover_row.addLayout(cover_column, 1)
@@ -968,7 +988,7 @@ class DashboardPage(QWidget):
                 button.setEnabled(True)
             self._media_track.setText(session.display_line())
             source = "Яндекс Музыка" if "yandex" in session.app.casefold() else session.app
-            self._media_artist.setText(f"{source} · {session.status} · {session.clean_artist()}".strip(" ·"))
+            self._media_artist.setText(session.clean_artist() or source)
             self._player_state.setText(session.status)
             artwork = getattr(session, "artwork", b"")
             if artwork:
@@ -1338,14 +1358,14 @@ class DashboardPage(QWidget):
 
     @staticmethod
     def _lock_card_minimum(card: QWidget) -> None:
-        """Raise a card's minimum height to what its own layout needs."""
+        """Raise a card's minimum height to its natural (size-hint) height."""
         layout = card.layout()
         if layout is None:
             return
         layout.activate()
-        minimum = layout.minimumSize().height()
-        if minimum > card.minimumHeight():
-            card.setMinimumHeight(minimum)
+        natural = max(layout.sizeHint().height(), layout.minimumSize().height())
+        if natural > card.minimumHeight():
+            card.setMinimumHeight(natural)
 
     def _lock_card_minimums(self) -> None:
         """Cards never shrink below their content, so labels cannot overlap."""

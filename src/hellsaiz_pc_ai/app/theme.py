@@ -15,11 +15,18 @@ GLASS_RADIUS = "14px"
 
 # knice tokens for the main dashboard: denser surface, 22px cards, layered
 # shadow (applied as a QGraphicsDropShadowEffect) and an inset top highlight.
-DASHBOARD_SURFACE = "#212226"
+# HUD 2.0: warm near-black ground, layered surfaces and hairline borders (Linear).
+GROUND = "#08090A"
+BACKDROP = "#101113"
+SURFACE_1 = "#16171C"
+SURFACE_2 = "#1E1F25"
+SURFACE_3 = "#26272E"
+HAIRLINE = "rgba(255, 255, 255, 16)"
+DASHBOARD_SURFACE = SURFACE_2
 DASHBOARD_HOVER = "#2a2b30"
-DASHBOARD_BACKDROP = "#17181b"
-CARD_RADIUS = "22px"
-CARD_EDGE = "rgba(255, 255, 255, 18)"
+DASHBOARD_BACKDROP = BACKDROP
+CARD_RADIUS = "16px"
+CARD_EDGE = HAIRLINE
 CARD_SHADOW_BLUR = 20
 CARD_SHADOW_OFFSET_Y = 6
 CARD_SHADOW_ALPHA = 120
@@ -31,7 +38,8 @@ CARD_PADDING = 18
 DASHBOARD_MARGIN_TOP = 36
 DASHBOARD_MARGIN_SIDE = 28
 DASHBOARD_MARGIN_BOTTOM = 24
-GRID_BREAKPOINTS = ((900, 1), (1150, 2), (10**9, 3))
+GRID_BREAKPOINTS = ((860, 1), (1020, 2), (10**9, 3))
+TEXT_SECONDARY = "#9CA3AF"
 TEXT_MUTED = "#A6A29C"
 TEXT_PRIMARY = "#F2EFEA"
 
@@ -287,7 +295,7 @@ QLabel#lastReplyTime {{
 
 DARK_STYLESHEET = """
 QMainWindow {
-    background: #0B0B0B;
+    background: GROUND;
 }
 /* Containers must not paint their own near-black fill: the window owns the
    backdrop, rounded cards and panels own their surfaces. */
@@ -617,22 +625,30 @@ QToolTip {
 QWidget#topBar {
     background: transparent;
 }
+QFrame#navRail {
+    background: SURFACE_1;
+    border: 1px solid HAIRLINE;
+    border-radius: 14px;
+}
 QPushButton#navPill {
     background: transparent;
-    color: #A6A29C;
+    color: TEXT_SECONDARY;
     border: 0;
-    border-radius: 12px;
-    padding: 7px 14px;
+    border-radius: 10px;
+    padding: 8px 10px;
     min-height: 0;
     font-weight: 600;
+    font-size: 12px;
+    text-align: left;
 }
 QPushButton#navPill:hover {
-    background: rgba(255, 255, 255, 12);
-    color: #F2EFEA;
+    background: SURFACE_3;
+    color: TEXT_PRIMARY;
 }
 QPushButton#navPill:checked {
-    background: #E8C29E;
-    color: #1A140F;
+    background: SURFACE_3;
+    color: TEXT_PRIMARY;
+    border-left: 3px solid ACCENT_SOLID;
 }
 QPushButton#ghostButton {
     background: transparent;
@@ -1185,6 +1201,15 @@ def build_dark_stylesheet() -> str:
         "CHAT_BUBBLE_SYSTEM_BG",
         "CHAT_BUBBLE_RADIUS",
         "SURFACE_INPUT",
+        "GROUND",
+        "BACKDROP",
+        "SURFACE_1",
+        "SURFACE_2",
+        "SURFACE_3",
+        "HAIRLINE",
+        "TEXT_SECONDARY",
+        "CARD_RADIUS",
+        "CARD_EDGE",
         "SURFACE_BUTTON",
         "STATE_HOVER",
         "STATE_PRESSED",

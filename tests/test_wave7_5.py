@@ -46,17 +46,17 @@ def test_dashboard_card_uses_the_knice_radius_and_edge():
     source = Path(dashboard_module.__file__).read_text(encoding="utf-8")
 
     assert f"border-radius: {CARD_RADIUS}" in block
-    assert CARD_RADIUS == "22px"
+    assert CARD_RADIUS == "16px"
     assert "QColor(33, 34, 38)" in source
     assert "QColor(255, 255, 255, 18)" in source
-    assert DASHBOARD_SURFACE == "#212226"
+    assert DASHBOARD_SURFACE == "#1E1F25"
 
 
 def test_dashboard_surface_and_backdrop_colours():
     stylesheet = build_dark_stylesheet()
 
-    assert DASHBOARD_SURFACE == "#212226"
-    assert DASHBOARD_BACKDROP == "#17181b"
+    assert DASHBOARD_SURFACE == "#1E1F25"
+    assert DASHBOARD_BACKDROP == "#101113"
     assert DASHBOARD_HOVER == "#2a2b30"
     assert DASHBOARD_BACKDROP in stylesheet
 
