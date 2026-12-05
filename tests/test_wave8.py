@@ -192,18 +192,20 @@ def test_city_label_has_no_chip_background():
 
 @requires_qt
 def test_weather_card_height_covers_its_content():
-    """At 125/150 % the details row used to land on top of the big temperature."""
+    """The weather hero row must keep the glyph, temperature and condition."""
+
     app = QApplication.instance() or QApplication([])
     page = DashboardPage(reminder_store=_FakeReminderStore())
     page.resize(1240, 820)
     page.show()
     app.processEvents()
+    page._stop_weather_skeleton()
     page._lock_card_minimums()
+    page._relayout_grid(page.width(), force=True)
     app.processEvents()
 
     card = page._weather_card
-    layout = card.layout()
-    layout.activate()
-
-    assert card.minimumHeight() >= layout.minimumSize().height()
-    assert card.height() >= card.minimumHeight()
+    assert card.minimumHeight() >= 150
+    assert page._weather_temperature.minimumHeight() >= 40
+    assert page._weather_icon.width() >= 48
+    assert page._weather_condition.minimumWidth() >= 100

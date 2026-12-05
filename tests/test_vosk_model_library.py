@@ -96,7 +96,11 @@ def test_vosk_installer_does_not_follow_symlink_target(tmp_path: Path, monkeypat
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "keep.txt").write_text("keep", encoding="utf-8")
-    (destination / library.VOSK_MODEL_ID).symlink_to(outside, target_is_directory=True)
+    try:
+        (destination / library.VOSK_MODEL_ID).symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        # Creating symlinks needs Developer Mode or admin rights on Windows.
+        pytest.skip(f"symlinks are not permitted on this machine: {exc}")
 
     with pytest.raises(library.ModelInstallError, match="символической ссылкой"):
         library.install_vosk_small_ru(destination)

@@ -34,16 +34,19 @@ requires_dashboard_module = pytest.mark.skipif(
 
 @requires_dashboard_module
 def test_dashboard_card_uses_the_knice_radius_and_edge():
-    """The card surface, shadow and radius come from the design tokens."""
+    """The card paints its own surface and shadow: QSS adds no second contour."""
     from hellsaiz_pc_ai.app import design
 
     theme = design.active_theme()
     sheet = design.build_stylesheet(theme)
     block = sheet.rsplit("QFrame#dashboardCard {", 1)[1].split("}", 1)[0]
 
-    assert f"border-radius: {theme.radius_lg}" in block
-    assert theme.hairline in block
-    assert theme.surface_1 in block
+    assert "background: transparent" in block
+    assert "border: 0" in block
+
+    source = Path(dashboard_module.__file__).read_text(encoding="utf-8")
+    assert "QColor(theme.surface_1)" in source
+    assert "QPen(border, 1.0)" in source
 
 
 def test_dashboard_surface_and_backdrop_colours():

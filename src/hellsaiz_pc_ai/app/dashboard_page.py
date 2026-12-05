@@ -66,6 +66,7 @@ from hellsaiz_pc_ai.app.ui_icons import (
     refresh_icon,
     send_light_icon,
 )
+from hellsaiz_pc_ai.app import design
 from hellsaiz_pc_ai.app.recent_commands import add_recent, load_recent
 from hellsaiz_pc_ai.app.system_metrics import extended_snapshot
 from hellsaiz_pc_ai.app.weather_cache import (
@@ -509,7 +510,9 @@ class DashboardPage(QWidget):
         for index, card in enumerate(self._cards):
             self._grid.addWidget(card, index // columns, index % columns)
         for column in range(3):
+            # Equal columns: a wide chip row must not stretch its column.
             self._grid.setColumnStretch(column, 1 if column < columns else 0)
+            self._grid.setColumnMinimumWidth(column, 0)
         # Place every card exactly once; spans follow the 12-column spec.
         placements: list[tuple[Any, int, int, int, int]] = []
         row = 0
@@ -520,6 +523,8 @@ class DashboardPage(QWidget):
             if column + span > columns:
                 row += 1
                 column = 0
+            card.setMinimumWidth(0)
+            card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             placements.append((card, row, column, 1, span))
             column += span
             if column >= columns:
@@ -553,9 +558,11 @@ class DashboardPage(QWidget):
                 continue
             card.setMinimumHeight(0)
             layout.activate()
-            height = layout.heightForWidth(card.width())
-            if height <= 0:
-                height = layout.sizeHint().height()
+            height = max(
+                layout.heightForWidth(card.width()) if card.width() > 0 else 0,
+                layout.sizeHint().height(),
+                layout.minimumSize().height(),
+            )
             card.setMinimumHeight(max(1, height))
             row = index // max(1, self._columns)
             rows_needed[row] = max(rows_needed.get(row, 0), height)
@@ -586,6 +593,8 @@ class DashboardPage(QWidget):
     # ------------------------------------------------------------------ weather
 
     def _build_weather_card(self) -> None:
+        from hellsaiz_pc_ai.app.skeleton import SkeletonBlock
+
         weather_card = self._make_card_frame()
 
         title_row = QHBoxLayout()
@@ -599,6 +608,7 @@ class DashboardPage(QWidget):
         title_row.addWidget(refresh_weather_button)
         weather_card.layout().addLayout(title_row)
 
+        # city (inline editable) and the last update time share one line
         city_stack = QStackedWidget()
         city_stack.setObjectName("cityStack")
         self._city_button = QPushButton(self._city)
@@ -606,11 +616,7 @@ class DashboardPage(QWidget):
         self._city_button.setToolTip("Кликни, чтобы поменять город")
         self._city_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._city_button.clicked.connect(self._show_city_editor)
-        # The generic QPushButton fill painted a black box behind the city name;
-        # a widget-level rule wins over the app stylesheet.
-        self._city_button.setStyleSheet(
-            "background: transparent; border: 0; padding: 0;"
-        )
+        self._city_button.setStyleSheet("background: transparent; border: 0; padding: 0;")
         self._city_button.setMinimumHeight(0)
         self._city_edit = QLineEdit(self._city)
         self._city_edit.setObjectName("weatherCityEdit")
@@ -621,64 +627,58 @@ class DashboardPage(QWidget):
         city_stack.addWidget(self._city_button)
         city_stack.addWidget(self._city_edit)
         city_stack.setCurrentWidget(self._city_button)
-        # «Погода · Ставрополь»: the city lives on its own line, never glued to
-        # the card title.
+
+        self._weather_updated = QLabel("")
+        self._weather_updated.setObjectName("dashboardCardNote")
         city_row = QHBoxLayout()
-        city_row.setSpacing(0)
-        city_row.addWidget(city_stack)
+        city_row.setSpacing(8)
+        city_row.addWidget(city_stack, 0, Qt.AlignmentFlag.AlignLeft)
         city_row.addStretch(1)
+        city_row.addWidget(self._weather_updated, 0, Qt.AlignmentFlag.AlignRight)
         weather_card.layout().addLayout(city_row)
 
-        weather_top_row = QHBoxLayout()
-        weather_top_row.setSpacing(12)
-        weather_icon = WeatherIconWidget(size=58)
-        # Pin the glyph size: the card layout used to squeeze it to half.
-        weather_icon.setFixedSize(58, 58)
+        # hero: glyph, big temperature, condition + details beside them
+        hero_row = QHBoxLayout()
+        hero_row.setSpacing(14)
+        weather_icon = WeatherIconWidget(size=64)
+        weather_icon.setFixedSize(64, 64)
         weather_icon.setObjectName("weatherIcon")
-        weather_top_row.addWidget(weather_icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        hero_row.addWidget(weather_icon, 0, Qt.AlignmentFlag.AlignVCenter)
+
         weather_value = QLabel("—")
         weather_value.setObjectName("weatherTemperature")
-        weather_value.setMinimumWidth(120)
-        weather_value.setFixedHeight(56)
-        weather_value.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        # The number gets its own card row: inside the icon row a squeezed card
-        # overlapped the details line with the glyphs.
-        weather_card.layout().addWidget(weather_value)
-        # The condition sits beside the number in the same row: a squeezed card
-        # can never stack the caption on top of the temperature glyphs.
-        self._weather_condition = QLabel(f"Загружаю погоду для {self._city}…")
+        weather_value.setMinimumWidth(96)
+        weather_value.setMinimumHeight(44)
+        weather_value.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        hero_row.addWidget(weather_value, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        hero_right = QVBoxLayout()
+        hero_right.setSpacing(2)
+        self._weather_condition = QLabel("—")
         self._weather_condition.setObjectName("weatherCondition")
         self._weather_condition.setWordWrap(True)
-        self._weather_condition.setMinimumWidth(160)
-        weather_top_row.addWidget(
-            self._weather_condition, 1, Qt.AlignmentFlag.AlignBottom
-        )
-        weather_card.layout().addLayout(weather_top_row)
-
+        self._weather_condition.setMinimumWidth(120)
+        hero_right.addWidget(self._weather_condition)
         weather_note = QLabel("")
         weather_note.setObjectName("dashboardCardNote")
         weather_note.setWordWrap(False)
-        weather_note.setMinimumHeight(20)
-        weather_card.layout().addWidget(weather_note)
-        self._weather_note = weather_note
-        self._weather_card = weather_card
-        from hellsaiz_pc_ai.app.skeleton import SkeletonBlock
+        hero_right.addWidget(weather_note)
+        hero_row.addLayout(hero_right, 1)
+        weather_card.layout().addLayout(hero_row)
 
         self._weather_skeleton = SkeletonBlock(height=44, radius=12)
         self._weather_skeleton.setVisible(False)
         weather_card.layout().addWidget(self._weather_skeleton)
-        weather_updated = QLabel("")
-        weather_updated.setObjectName("dashboardCardNote")
-        weather_card.layout().addWidget(weather_updated)
-        self._weather_updated = weather_updated
-        self._weather_icon = weather_icon
-        self._weather_temperature = weather_value
 
         self._weather_forecast_layout = QHBoxLayout()
-        self._weather_forecast_layout.setSpacing(8)
+        self._weather_forecast_layout.setSpacing(6)
         weather_card.layout().addLayout(self._weather_forecast_layout)
+        weather_card.layout().addStretch(1)
+
+        self._weather_note = weather_note
+        self._weather_card = weather_card
+        self._weather_icon = weather_icon
+        self._weather_temperature = weather_value
         logging.info("DashboardPage ctor: weather card done.")
 
     def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802
@@ -1168,19 +1168,21 @@ class DashboardPage(QWidget):
         card.layout().addLayout(capsule_row)
 
         card.layout().addStretch(1)
-        chips_row = QHBoxLayout()
-        chips_row.setSpacing(8)
-        for label, command, icon_name in self.QUICK_COMMANDS:
+        # 2x2 grid: four chips fit any card width without clipping.
+        chips_row = QGridLayout()
+        chips_row.setHorizontalSpacing(6)
+        chips_row.setVerticalSpacing(6)
+        for index, (label, command, icon_name) in enumerate(self.QUICK_COMMANDS):
             chip = QToolButton()
             chip.setObjectName("quickChip")
             chip.setText(label)
-            chip.setIcon(load_icon(icon_name, ACCENT_SOLID))
+            chip.setIcon(load_icon(icon_name, design.active_theme().accent))
             chip.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             chip.clicked.connect(lambda _checked=False, cmd=command: self._use_quick_chip(cmd))
-            chips_row.addWidget(chip)
-        chips_row.addStretch(1)
+            chips_row.addWidget(chip, index // 2, index % 2)
+        chips_row.setColumnStretch(2, 1)
         card.layout().addLayout(chips_row)
         self._recent_layout = QHBoxLayout()
         self._recent_layout.setSpacing(6)
@@ -1580,7 +1582,11 @@ class DashboardPage(QWidget):
         if layout is None:
             return
         layout.activate()
-        natural = max(layout.sizeHint().height(), layout.minimumSize().height())
+        natural = max(
+            layout.sizeHint().height(),
+            layout.minimumSize().height(),
+            layout.heightForWidth(card.width()) if card.width() > 0 else 0,
+        )
         if natural > card.minimumHeight():
             card.setMinimumHeight(natural)
 

@@ -404,13 +404,11 @@ QPushButton#mediaPlayButton:hover {{
 }}
 
 /* ---------- cards and labels ---------- */
+/* The card paints its own surface and shadow (_ShadowCard): keep QSS free of
+   a second border so the cards never show double contours. */
 QFrame#dashboardCard {{
-    background: {surface_1};
-    border: 1px solid {hairline};
-    border-radius: {radius_lg};
-}}
-QFrame#dashboardCard:hover {{
-    border-color: {hairline_strong};
+    background: transparent;
+    border: 0;
 }}
 QLabel#dashboardCardTitle {{
     color: {text_secondary};
