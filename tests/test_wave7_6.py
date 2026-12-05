@@ -22,7 +22,7 @@ requires_chat_module = pytest.mark.skipif(
 @requires_chat_module
 def test_knice_chat_geometry_constants():
     # Owner pass 4: the chat fills the page, so the column and the bubble cap grew.
-    assert chat_module.CHAT_COLUMN_WIDTH == 1040
+    assert chat_module.CHAT_COLUMN_WIDTH == 840
     assert chat_module.BUBBLE_MAX_RATIO == 0.92
     assert chat_module.BUBBLE_MAX_CAP == 720
 
@@ -42,7 +42,7 @@ def test_bubbles_have_no_avatars_and_knice_padding():
     source = inspect.getsource(chat_module.MessageBubble)
     assert "chatAvatarUser" not in source
     assert "chatAvatarAssistant" not in source
-    assert "setContentsMargins(18, 12, 18, 12)" in source
+    assert "setContentsMargins(15, 10, 15, 10)" in source
 
 
 @requires_chat_module

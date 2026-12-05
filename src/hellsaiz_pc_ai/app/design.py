@@ -376,7 +376,9 @@ QPushButton#modePill {{
     border: 1px solid {hairline};
     border-radius: {radius_pill};
     color: {text_secondary};
-    padding: 4px 11px;
+    padding: 3px 10px;
+    min-height: 0;
+    max-height: 24px;
     font-size: 11px;
 }}
 QPushButton#modePill:checked {{
@@ -562,6 +564,24 @@ QFrame#chatBubbleAssistant {{
     background: {surface_1};
     border: 1px solid {hairline};
     border-radius: {radius_md};
+}}
+QFrame#chatEventPill {{
+    background: {surface_2};
+    border: 1px solid {hairline};
+    border-radius: {radius_pill};
+}}
+QLabel#chatTextSystem {{
+    color: {text_muted};
+    font-size: {font_caption};
+}}
+QLabel#chatTimestamp {{
+    color: {text_muted};
+    font-size: 10px;
+}}
+QLabel#chatModeCaption {{
+    color: {text_muted};
+    font-size: 10px;
+    font-weight: 600;
 }}
 QFrame#chatBubbleSystem, QFrame#chatBubbleMeta {{
     background: transparent;

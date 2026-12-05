@@ -7,6 +7,7 @@ greeting shown while the chat is empty.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Callable
 
@@ -56,7 +57,7 @@ TEXT_OBJECT_NAMES = {
 
 # knice chat geometry: the messages live in a narrow centred column; bubbles
 # never exceed 85% of it (capped at 580 px for very wide windows).
-CHAT_COLUMN_WIDTH = 1040
+CHAT_COLUMN_WIDTH = 840
 BUBBLE_MAX_RATIO = 0.92
 BUBBLE_MAX_CAP = 720
 
@@ -157,31 +158,49 @@ class MessageBubble(QWidget):
         self.bubble.setObjectName(ROLE_OBJECT_NAMES.get(role, "chatBubbleAssistant"))
         self.bubble.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
         bubble_layout = QVBoxLayout(self.bubble)
-        bubble_layout.setContentsMargins(18, 12, 18, 12)
+        if role == "system":
+            # Scenario events read as compact notifications, not as replies.
+            bubble_layout.setContentsMargins(10, 4, 10, 4)
+            self.bubble.setObjectName("chatEventPill")
+        else:
+            bubble_layout.setContentsMargins(15, 10, 15, 10)
         self.text_label = QLabel()
         self.text_label.setObjectName(TEXT_OBJECT_NAMES.get(role, "chatTextAssistant"))
         self.text_label.setWordWrap(True)
+        # QLabel with WordWrap reports a very narrow size hint; a floor keeps the
+        # bubble readable while the maximum still caps long replies.
+        if role != "system":
+            self.text_label.setMinimumWidth(240)
         self.text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         if role == "recognized":
             self.text_label.setTextFormat(Qt.TextFormat.PlainText)
             clean = text.strip()
             if clean.casefold().startswith("распознано:"):
                 clean = clean.split(":", 1)[1].strip()
-            self.text_label.setText(f"Распознано: {clean}")
+            self.text_label.setText(f"Распознано: {sanitize_message_text(clean)}")
         elif role == "assistant":
             self.text_label.setTextFormat(Qt.TextFormat.RichText)
-            self.text_label.setText(render_assistant_text(text))
+            self.text_label.setText(render_assistant_text(sanitize_message_text(text)))
+        elif role == "system":
+            self.text_label.setTextFormat(Qt.TextFormat.PlainText)
+            self.text_label.setText("•  " + sanitize_message_text(text))
         else:
             self.text_label.setTextFormat(Qt.TextFormat.PlainText)
-            self.text_label.setText(text)
+            self.text_label.setText(sanitize_message_text(text))
         bubble_layout.addWidget(self.text_label)
         if role in {"assistant", "user"} and not reduce_motion_enabled():
             shadow = QGraphicsDropShadowEffect(self.bubble)
             shadow.setBlurRadius(18)
             shadow.setOffset(0, 3)
-            shadow.setColor(
-                QColor(0, 0, 0, 51) if role == "assistant" else QColor(232, 194, 158, 40)
-            )
+            from hellsaiz_pc_ai.app import design
+
+            theme = design.active_theme()
+            if role == "assistant":
+                shadow.setColor(QColor(0, 0, 0, 70))
+            else:
+                tint = QColor(theme.accent)
+                tint.setAlpha(36)
+                shadow.setColor(tint)
             self.bubble.setGraphicsEffect(shadow)
 
         self.copy_button = QPushButton("\u29c9")
@@ -192,7 +211,11 @@ class MessageBubble(QWidget):
         self.copy_button.hide()
         self.copy_button.clicked.connect(self._copy)
 
-        if role == "user":
+        if role == "system":
+            bubble_row.addStretch(1)
+            bubble_row.addWidget(self.bubble)
+            bubble_row.addStretch(1)
+        elif role == "user":
             bubble_row.addStretch(1)
             bubble_row.addWidget(self.copy_button)
             bubble_row.addWidget(self.bubble)
@@ -203,7 +226,7 @@ class MessageBubble(QWidget):
         column.addLayout(bubble_row)
 
         self.timestamp_label: QLabel | None = None
-        if timestamp:
+        if timestamp and role != "system":
             self.timestamp_label = QLabel(timestamp)
             self.timestamp_label.setObjectName("chatTimestamp")
             timestamp_row = QHBoxLayout()
@@ -240,6 +263,19 @@ class MessageBubble(QWidget):
 
 
 TYPING_REVEAL_DELAY_MS = 300
+
+
+SCENARIO_ID_RE = re.compile(r"\bscenario-[0-9a-z]{4,}\b", re.IGNORECASE)
+
+
+def sanitize_message_text(text: str) -> str:
+    """Remove internal identifiers that must never reach the chat UI."""
+    clean = SCENARIO_ID_RE.sub("", str(text or ""))
+    clean = re.sub(r"\(\s*ID:\s*scenario-[^)\s]*\)", "", clean, flags=re.IGNORECASE)
+    clean = re.sub(r"\(\s*\)", "", clean)
+    clean = re.sub(r"[ \t]{2,}", " ", clean)
+    clean = re.sub(r"\n{3,}", "\n\n", clean)
+    return clean.strip()
 
 
 def reduce_motion_enabled() -> bool:
@@ -599,7 +635,7 @@ class ChatTranscript(QScrollArea):
         return bar.value() >= bar.maximum() - 48
 
     def _bubble_max_width(self) -> int:
-        column = self._designed_column_width()
+        column = max(CHAT_COLUMN_WIDTH // 2, self._designed_column_width())
         return max(240, min(BUBBLE_MAX_CAP, int(column * BUBBLE_MAX_RATIO)))
 
     def showEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt naming)

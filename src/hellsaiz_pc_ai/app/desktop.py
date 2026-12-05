@@ -1282,11 +1282,14 @@ def main() -> int:
     mode_layout = QHBoxLayout(mode_bar)
     mode_layout.setContentsMargins(0, 0, 0, 0)
     mode_layout.setSpacing(8)
-    mode_layout.addStretch(1)
+    mode_caption = QLabel("Режим:")
+    mode_caption.setObjectName("chatModeCaption")
+    mode_layout.addWidget(mode_caption, 0, Qt.AlignmentFlag.AlignVCenter)
 
     def _mode_pill(label: str, tooltip: str) -> QPushButton:
         pill = QPushButton(label)
         pill.setObjectName("modePill")
+        pill.setFixedHeight(24)
         pill.setToolTip(tooltip)
         pill.setCursor(Qt.CursorShape.PointingHandCursor)
         pill.setCheckable(True)
