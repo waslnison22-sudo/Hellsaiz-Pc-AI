@@ -2505,8 +2505,8 @@ def main() -> int:
     use_system_voice_button.clicked.connect(use_windows_voice)
     refresh_system_voices_button.clicked.connect(refresh_system_voice_list)
     save_sapi_options_button.clicked.connect(save_sapi_options)
-    refresh_voice_library()
-    logging.info("Desktop startup: voices tab built, library refreshed.")
+    QTimer.singleShot(80, refresh_voice_library)
+    logging.info("Desktop startup: voices tab built; library refresh deferred.")
     tabs.addTab(voices_page, "Голоса")
     refresh_system_voice_list()
     logging.info(
@@ -3415,8 +3415,9 @@ def main() -> int:
     )
 
     speech_health_button.clicked.connect(refresh_system_health)
-    refresh_system_health()
-    logging.info("Desktop startup: system health refreshed.")
+    # Diagnostics scan the whole system: do it after the window is visible.
+    QTimer.singleShot(0, refresh_system_health)
+    logging.info("Desktop startup: system health deferred to the event loop.")
 
     def stop_wake_listener() -> None:
         worker = wake_listener_state["worker"]
@@ -3522,8 +3523,8 @@ def main() -> int:
     save_stt_button.clicked.connect(save_stt_profile)
     refresh_microphones_button.clicked.connect(refresh_microphone_devices)
     always_listen_check.toggled.connect(lambda _checked: save_stt_profile())
-    refresh_microphone_devices()
-    logging.info("Desktop startup: microphones refreshed.")
+    QTimer.singleShot(50, refresh_microphone_devices)
+    logging.info("Desktop startup: microphones deferred to the event loop.")
 
     ocr_models_root = settings.workflows_path.parent / "models" / "ocr_ru"
     vision_settings_path = settings.workflows_path.parent / "vision.json"
