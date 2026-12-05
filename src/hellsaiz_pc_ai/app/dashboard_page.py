@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QScrollArea,
     QLineEdit,
     QProgressBar,
     QPushButton,
@@ -397,10 +398,22 @@ class DashboardPage(QWidget):
 
         self._build_header(layout)
 
-        self._grid = QGridLayout()
+        # The grid lives in a scroll area so small windows never clip a card:
+        # the scrollbar appears only when the cards do not fit vertically.
+        self._grid_host = QWidget()
+        self._grid_host.setObjectName("dashboardGridHost")
+        self._grid = QGridLayout(self._grid_host)
         self._grid.setSpacing(GRID_GAP)
         self._grid.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(self._grid, 1)
+        self._grid_scroll = QScrollArea()
+        self._grid_scroll.setObjectName("dashboardScroll")
+        self._grid_scroll.setWidgetResizable(True)
+        self._grid_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._grid_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._grid_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._grid_scroll.setWidget(self._grid_host)
+        self._grid_scroll.viewport().setAutoFillBackground(False)
+        layout.addWidget(self._grid_scroll, 1)
         logging.info("DashboardPage ctor: header built.")
 
         self._build_weather_card()
@@ -408,7 +421,7 @@ class DashboardPage(QWidget):
         self._build_quick_commands_card()
         self._build_system_card()
         self._build_last_reply_card()
-        self._relayout_grid(self.width(), force=True)
+        self._relayout_grid(self._grid_scroll.viewport().width(), force=True)
         logging.info("DashboardPage ctor: done.")
 
         self._metrics_timer = QTimer(self)
@@ -527,7 +540,7 @@ class DashboardPage(QWidget):
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
-        self._relayout_grid(self.width())
+        self._relayout_grid(self._grid_scroll.viewport().width())
 
     def _title_label(self, title: str) -> QLabel:
         label = QLabel(title)
@@ -1389,7 +1402,7 @@ class DashboardPage(QWidget):
     def showEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
         super().showEvent(event)
         QTimer.singleShot(0, self._lock_card_minimums)
-        QTimer.singleShot(20, lambda: self._relayout_grid(self.width(), force=True))
+        QTimer.singleShot(20, lambda: self._relayout_grid(self._grid_scroll.viewport().width(), force=True))
         if not self._weather_fetch_started:
             self._weather_fetch_started = True
             QTimer.singleShot(300, self._start_weather_fetch)

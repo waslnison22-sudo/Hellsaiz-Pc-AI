@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from hellsaiz_pc_ai.app.agent_tasks import TaskRun, plan_screen_task
 from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
 from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
-from hellsaiz_pc_ai.app.window_control import describe_windows, list_windows
+from hellsaiz_pc_ai.tools.window_control import describe_visible_windows
 
 STYLE = """
 QDialog#agentPanel {
@@ -131,7 +131,7 @@ class AgentPanel(QDialog):
         run = plan_screen_task(
             goal,
             read_screen=lambda: format_answer(read_screen()),
-            list_windows=lambda: describe_windows(list_windows(), limit=6),
+            list_windows=lambda: describe_visible_windows(limit=6),
         )
         run.on_update = self._on_update
         self._run = run

@@ -109,6 +109,26 @@ def _format_windows(windows: list[dict[str, Any]]) -> str:
     )
 
 
+def list_visible_windows() -> list[dict[str, Any]]:
+    """Public read-only window inventory (used by the agent panel)."""
+    return _enumerate_windows(_load_user32())
+
+
+def describe_visible_windows(limit: int = 8) -> str:
+    """Short window list for the agent log."""
+    try:
+        windows = list_visible_windows()
+    except OSError as exc:
+        return str(exc)
+    lines = [
+        f"• {item['title']} — {item.get('process') or 'процесс'}"
+        for item in windows[:limit]
+    ]
+    if len(windows) > limit:
+        lines.append(f"…и ещё {len(windows) - limit}")
+    return "\n".join(lines) if lines else "Окон не найдено."
+
+
 def _list_windows() -> ToolResult:
     try:
         windows = _enumerate_windows(_load_user32())

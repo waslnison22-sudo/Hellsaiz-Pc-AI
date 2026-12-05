@@ -1260,6 +1260,11 @@ QToolTip {
     border-radius: 8px;
     padding: 6px 8px;
 }
+
+QScrollArea#dashboardScroll, QWidget#dashboardGridHost {
+    background: transparent;
+    border: 0;
+}
 """
 
 
