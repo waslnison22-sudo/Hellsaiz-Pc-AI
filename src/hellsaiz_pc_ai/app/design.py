@@ -532,6 +532,37 @@ QTabWidget::pane {{
     background: {surface_1};
     top: -1px;
 }}
+QListWidget#settingsSidebar {{
+    background: transparent;
+    border: 0;
+    outline: 0;
+    font-size: 12px;
+}}
+QListWidget#settingsSidebar::item {{
+    background: transparent;
+    border-radius: {radius_sm};
+    color: {text_secondary};
+    padding: 8px 12px;
+    margin: 2px 0;
+}}
+QListWidget#settingsSidebar::item:hover {{
+    background: {surface_2};
+    color: {text_primary};
+}}
+QListWidget#settingsSidebar::item:selected {{
+    background: {surface_3};
+    color: {text_primary};
+}}
+QLineEdit#settingsSearch {{
+    background: {surface_1};
+    border: 1px solid {hairline};
+    border-radius: {radius_pill};
+    padding: 6px 12px;
+    font-size: 12px;
+}}
+QLineEdit#settingsSearch:focus {{
+    border-color: {accent};
+}}
 QTabBar::tab {{
     background: transparent;
     color: {text_secondary};

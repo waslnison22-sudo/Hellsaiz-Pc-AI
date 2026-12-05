@@ -2498,9 +2498,24 @@ def main() -> int:
     settings_layout = QVBoxLayout(settings_page)
     settings_layout.setContentsMargins(24, 20, 24, 20)
     settings_layout.setSpacing(14)
-    settings_tabs = QTabWidget()
+    settings_header = QHBoxLayout()
+    settings_header.setSpacing(10)
+    settings_title = QLabel("Настройки")
+    settings_title.setObjectName("sectionTitle")
+    settings_header.addWidget(settings_title)
+    settings_header.addStretch(1)
+    settings_search = QLineEdit()
+    settings_search.setObjectName("settingsSearch")
+    settings_search.setPlaceholderText("Поиск по настройкам…")
+    settings_search.setClearButtonEnabled(True)
+    settings_search.setFixedWidth(260)
+    settings_header.addWidget(settings_search)
+    settings_layout.addLayout(settings_header)
+
+    from hellsaiz_pc_ai.app.settings_sidebar import SettingsSidebar
+
+    settings_tabs = SettingsSidebar()
     settings_tabs.setObjectName("settingsTabs")
-    settings_tabs.setDocumentMode(True)
 
     def _settings_tab(name: str) -> tuple[QWidget, QVBoxLayout]:
         tab_page = QWidget()
@@ -4218,6 +4233,27 @@ def main() -> int:
             f"Текущая версия: {current_app_version}. Автообновление недоступно при прямом "
             "запуске EXE. Распакуй portable ZIP и запускай HellsaizLauncher.exe из его корня."
         )
+    def _find_settings_tab(query: str) -> int:
+        needle = query.strip().casefold()
+        if not needle:
+            return -1
+        for index in range(settings_tabs.count()):
+            if needle in settings_tabs.tabText(index).casefold():
+                return index
+        for index in range(settings_tabs.count()):
+            page = settings_tabs.widget(index)
+            for label in page.findChildren(QLabel):
+                if needle in label.text().casefold():
+                    return index
+        return -1
+
+    def _on_settings_search(text: str) -> None:
+        index = _find_settings_tab(text)
+        if index >= 0:
+            settings_tabs.setCurrentIndex(index)
+
+    settings_search.returnPressed.connect(lambda: _on_settings_search(settings_search.text()))
+
     settings_scroll = QScrollArea()
     settings_scroll.setWidgetResizable(True)
     settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
