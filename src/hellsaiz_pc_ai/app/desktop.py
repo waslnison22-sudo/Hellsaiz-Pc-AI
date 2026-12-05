@@ -2762,7 +2762,8 @@ def main() -> int:
     companion_model_combo.currentIndexChanged.connect(lambda _index: switch_companion_model())
     refresh_companion_models()
     if _read_active_model():
-        _load_companion_model(_read_active_model())
+        # PNGTuber packs are dozens of PNGs: load them once the window exists.
+        QTimer.singleShot(120, lambda: _load_companion_model(_read_active_model()))
 
     companion_toggle = QCheckBox("Компаньон на рабочем столе")
     companion_toggle.setChecked(companion_enabled)
