@@ -62,6 +62,13 @@ class IntroSplash(QWidget):
         self._center()
         self._timer.start()
         self._started = time.monotonic()
+        # Safety net: a slow antivirus scan must never leave the splash on screen.
+        QTimer.singleShot(15000, self._force_close)
+
+    def _force_close(self) -> None:
+        if self.isVisible():
+            self._timer.stop()
+            self.close()
 
     def _center(self) -> None:
         screen = self.screen()
