@@ -165,7 +165,19 @@ class PageFader(QStackedWidget):
         widget = self.currentWidget()
         if widget is None:
             return
+        if has_child_effects(widget):
+            # Qt cannot paint a page-level opacity effect together with the
+            # drop-shadow effects inside it: the switch would spam
+            # "QPainter: Painter not active". Show the page instantly instead.
+            return
         fade_in(widget, duration=self._fade_duration)
+
+
+def has_child_effects(widget: QWidget) -> bool:
+    """True when a page contains graphics effects that conflict with fades."""
+    if widget.graphicsEffect() is not None:
+        return True
+    return any(child.graphicsEffect() is not None for child in widget.findChildren(QWidget))
 
 
 def fade_in(widget: QWidget, duration: int = 160, delay_ms: int = 0):
