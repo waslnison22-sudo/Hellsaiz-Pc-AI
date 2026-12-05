@@ -58,6 +58,7 @@ def run_dev(cycles: int) -> dict:
         mini.input.setText(f"вопрос {index}")
         mini.ask()
         app.processEvents()
+        mini.clear_feed()  # measure the app, not an ever-growing feed
         mini.hide()
         frames.append(index)
     for _ in range(5):
@@ -183,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/HellsaizPC_AI/versions/0.6.1/HellsaizPC_AI.exe",
     )
     parser.add_argument("--json", action="store_true", help="print only the JSON report")
+    parser.add_argument("--max-rss-delta", type=float, default=120.0)
+    parser.add_argument("--max-thread-delta", type=int, default=8)
     args = parser.parse_args(argv)
 
     if args.profile == "dev":
@@ -200,8 +203,15 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         print(f"\nreport saved: {RESULTS}")
-    if report.get("thread_delta", 0) > 8 or report.get("rss_delta_mb", 0) > 120:
-        print("WARNING: resource growth above the threshold", file=sys.stderr)
+    if (
+        report.get("thread_delta", 0) > args.max_thread_delta
+        or report.get("rss_delta_mb", 0) > args.max_rss_delta
+    ):
+        print(
+            f"WARNING: growth above the threshold (rss {report.get('rss_delta_mb')} MB, "
+            f"threads {report.get('thread_delta')})",
+            file=sys.stderr,
+        )
         return 1
     return 0 if report.get("ok", True) else 1
 
