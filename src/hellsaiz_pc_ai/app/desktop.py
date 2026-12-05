@@ -4553,6 +4553,11 @@ def main() -> int:
                 "palette-clear-chat", "Очистить чат", "Удалить историю текущего диалога",
                 "стереть очистить удалить", clear_button.click,
             ),
+            PaletteAction(
+                "palette-agent", "Агент: траектория задачи",
+                "Прочитать экран, собрать окна, показать шаги", "агент шаги траектория план",
+                open_agent_panel,
+            ),
         ]
 
     def open_command_palette() -> None:
@@ -4561,6 +4566,18 @@ def main() -> int:
         command_palette.move(center.x() - command_palette.width() // 2, center.y() - command_palette.height() // 3)
         command_palette.show()
         command_palette.input.setFocus()
+
+    from hellsaiz_pc_ai.app.agent_panel import AgentPanel
+
+    agent_panel = AgentPanel(window, on_send_to_chat=send_to_main_chat)
+
+    def open_agent_panel() -> None:
+        center = window.frameGeometry().center()
+        agent_panel.move(center.x() - agent_panel.width() // 2, center.y() - agent_panel.height() // 2)
+        agent_panel.show()
+        agent_panel.raise_()
+        agent_panel.activateWindow()
+        agent_panel.goal_input.setFocus()
 
     top_bar_hint = QPushButton("Ctrl K")
     top_bar_hint.setObjectName("shortcutChip")

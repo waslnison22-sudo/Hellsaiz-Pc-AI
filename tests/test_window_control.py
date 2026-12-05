@@ -1,83 +1,51 @@
-from hellsaiz_pc_ai.core.registry import ToolRegistry
-from hellsaiz_pc_ai.tools import window_control
+"""Window control contracts: matching without touching the OS state."""
+
+from __future__ import annotations
+
+from hellsaiz_pc_ai.app.window_control import (
+    WindowInfo,
+    describe_windows,
+    find_window,
+    set_window_state,
+)
 
 
-class FakeUser32:
-    def __init__(self, title="Calculator"):
-        self.title = title
-        self.shown = []
-        self.messages = []
-        self.valid = True
-
-    def GetForegroundWindow(self):
-        return 101
-
-    def IsWindow(self, hwnd):
-        return self.valid
-
-    def GetWindowTextLengthW(self, hwnd):
-        return len(self.title)
-
-    def GetWindowTextW(self, hwnd, buffer, size):
-        buffer.value = self.title
-        return len(self.title)
-
-    def ShowWindowAsync(self, hwnd, command):
-        self.shown.append((hwnd, command))
-        return True
-
-    def PostMessageW(self, hwnd, message, wparam, lparam):
-        self.messages.append((hwnd, message, wparam, lparam))
-        return True
+def make(title: str, width: int = 800, height: int = 600) -> WindowInfo:
+    return WindowInfo(handle=1, title=title, pid=0, rect=(0, 0, width, height))
 
 
-def test_window_tools_are_registered_and_target_foreground_window(monkeypatch):
-    fake = FakeUser32()
-    monkeypatch.setattr(window_control, "_load_user32", lambda: fake)
-    registry = ToolRegistry()
-    window_control.register_window_tools(registry)
-
-    result = registry.execute("minimize_active_window", {})
-
-    assert result.ok
-    assert "Calculator" in result.output
-    assert fake.shown == [(101, window_control.SW_MINIMIZE)]
+def test_find_window_matches_case_insensitive_substring():
+    windows = [make("Hellsaiz PC AI"), make("Яндекс Музыка")]
+    assert find_window("heLLsaiz", windows).title == "Hellsaiz PC AI"
+    assert find_window("музыка", windows).title == "Яндекс Музыка"
 
 
-def test_maximize_and_restore_use_native_show_commands(monkeypatch):
-    fake = FakeUser32("Notepad")
-    monkeypatch.setattr(window_control, "_load_user32", lambda: fake)
-    registry = ToolRegistry()
-    window_control.register_window_tools(registry)
-
-    assert registry.execute("maximize_active_window", {}).ok
-    assert registry.execute("restore_active_window", {}).ok
-    assert fake.shown == [
-        (101, window_control.SW_MAXIMIZE),
-        (101, window_control.SW_RESTORE),
-    ]
+def test_find_window_falls_back_to_all_words():
+    windows = [make("Документ — Word"), make("Проект Hellsaiz — проводник")]
+    assert find_window("проект hellsaiz", windows).title.startswith("Проект Hellsaiz")
 
 
-def test_close_posts_normal_wm_close_message(monkeypatch):
-    fake = FakeUser32("Calculator")
-    monkeypatch.setattr(window_control, "_load_user32", lambda: fake)
-    registry = ToolRegistry()
-    window_control.register_window_tools(registry)
-
-    result = registry.execute("close_active_window", {})
-
-    assert result.ok
-    assert fake.messages == [(101, window_control.WM_CLOSE, 0, 0)]
+def test_find_window_returns_none_for_empty_or_missing():
+    windows = [make("Окно")]
+    assert find_window("", windows) is None
+    assert find_window("нет такого", windows) is None
 
 
-def test_window_controls_fail_when_no_foreground_window(monkeypatch):
-    fake = FakeUser32()
-    fake.valid = False
-    monkeypatch.setattr(window_control, "_load_user32", lambda: fake)
-    registry = ToolRegistry()
-    window_control.register_window_tools(registry)
+def test_window_size_is_never_negative():
+    window = WindowInfo(handle=1, title="x", pid=0, rect=(100, 100, 50, 40))
+    assert window.size == (0, 0)
 
-    result = registry.execute("minimize_active_window", {})
 
-    assert not result.ok
-    assert "активное окно" in result.output.casefold()
+def test_describe_windows_limits_and_marks_overflow():
+    windows = [make(f"Окно {index}") for index in range(12)]
+    text = describe_windows(windows, limit=5)
+    assert text.count("•") == 5
+    assert "…и ещё 7" in text
+
+
+def test_describe_windows_empty():
+    assert describe_windows([]) == "Окон не найдено."
+
+
+def test_unknown_state_is_rejected():
+    assert set_window_state(make("x"), "teleport") is False
