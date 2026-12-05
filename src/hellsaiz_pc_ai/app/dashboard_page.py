@@ -11,7 +11,6 @@ from PySide6.QtCore import (
     QObject,
     QEasingCurve,
     QEvent,
-    QPointF,
     QPropertyAnimation,
     QRectF,
     Qt,
