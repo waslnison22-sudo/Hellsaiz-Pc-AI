@@ -1350,7 +1350,13 @@ class DashboardPage(QWidget):
         animation.start()
 
     def shutdown(self) -> None:
-        """Stop the weather thread; called from app.aboutToQuit."""
+        """Stop every background worker; called from app.aboutToQuit."""
+        for timer_name in ("_metrics_timer", "_pulse_timer"):
+            timer = getattr(self, timer_name, None)
+            if timer is not None and timer.isActive():
+                timer.stop()
+        self._stop_player_watch()
+        self._stop_media_thread()
         worker = self._weather_worker
         self._weather_worker = None
         if worker is None:
