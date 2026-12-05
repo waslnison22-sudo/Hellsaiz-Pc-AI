@@ -675,8 +675,10 @@ class WorkflowStudioPage(QWidget):
         root.addLayout(header)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setChildrenCollapsible(False)
         library_panel = QFrame()
         library_panel.setObjectName("studioPanel")
+        library_panel.setMinimumWidth(264)
         library_layout = QVBoxLayout(library_panel)
         library_layout.setContentsMargins(12, 12, 12, 12)
         library_title = QLabel("МОЯ БИБЛИОТЕКА")
@@ -688,7 +690,9 @@ class WorkflowStudioPage(QWidget):
         self.scenario_list = QListWidget()
         self.scenario_list.setAccessibleName("Сохранённые сценарии")
         self.scenario_list.setToolTip("Выбери сценарий, чтобы посмотреть или изменить его.")
-        self.scenario_list.setWordWrap(True)
+        self.scenario_list.setWordWrap(False)
+        self.scenario_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.scenario_list.setUniformItemSizes(True)
         self.library_empty = QLabel(
             "Сценариев пока нет.\nНажми «Новый сценарий» — соберём первый."
         )
@@ -703,6 +707,7 @@ class WorkflowStudioPage(QWidget):
         splitter.addWidget(library_panel)
 
         self.detail_tabs = QTabWidget()
+        self.detail_tabs.setDocumentMode(True)
         self.builder_tab = QWidget()
         builder_outer = QVBoxLayout(self.builder_tab)
         builder_outer.setContentsMargins(8, 8, 8, 8)
@@ -777,11 +782,16 @@ class WorkflowStudioPage(QWidget):
         self.detail_tabs.addTab(technical_tab, "Для разработчиков")
 
         splitter.addWidget(self.detail_tabs)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 4)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([280, 900])
         root.addWidget(splitter, 1)
 
-        footer = QHBoxLayout()
+        footer_bar = QFrame()
+        footer_bar.setObjectName("studioFooter")
+        footer = QHBoxLayout(footer_bar)
+        footer.setContentsMargins(12, 8, 12, 8)
+        footer.setSpacing(10)
         self.status_label = QLabel("Сценарии сохраняются только на этом компьютере.")
         self.status_label.setObjectName("scenarioStatus")
         footer.addWidget(self.status_label, 1)
@@ -794,7 +804,7 @@ class WorkflowStudioPage(QWidget):
         self.run_button.setEnabled(False)
         footer.addWidget(self.save_button)
         footer.addWidget(self.run_button)
-        root.addLayout(footer)
+        root.addWidget(footer_bar)
 
         self.new_button.clicked.connect(self.new_scenario)
         self.template_button.clicked.connect(self.choose_template)

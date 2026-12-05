@@ -453,6 +453,40 @@ QLabel#lastReplyHint {{
     font-size: {font_caption};
     font-weight: 700;
 }}
+QFrame#studioPanel {{
+    background: {surface_1};
+    border: 1px solid {hairline};
+    border-radius: {radius_md};
+}}
+QFrame#studioFooter {{
+    background: {surface_1};
+    border: 1px solid {hairline};
+    border-radius: {radius_md};
+}}
+QGroupBox#scenarioCard {{
+    background: transparent;
+    border: 0;
+    border-top: 1px solid {hairline};
+    border-radius: 0;
+    margin-top: 10px;
+    padding-top: 12px;
+    color: {text_secondary};
+    font-size: {font_caption};
+    font-weight: 700;
+}}
+QGroupBox#scenarioCard::title {{
+    subcontrol-origin: margin;
+    left: 0;
+    padding: 0 4px;
+    color: {text_muted};
+}}
+QListWidget#scenarioList::item {{
+    border-radius: {radius_sm};
+    padding: 8px 10px;
+    color: {text_secondary};
+}}
+QListWidget#scenarioList::item:hover {{ background: {surface_2}; color: {text_primary}; }}
+QListWidget#scenarioList::item:selected {{ background: {surface_3}; color: {text_primary}; }}
 QFrame#profilePanel, QFrame#capabilitiesPanel {{
     background: {surface_1};
     border: 1px solid {hairline};
