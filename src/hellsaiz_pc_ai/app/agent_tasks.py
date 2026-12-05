@@ -108,3 +108,23 @@ def plan_window_task(window_title: str, *, find: Callable[[], str], focus: Calla
     run.add("Найти окно", find)
     run.add("Активировать окно", focus)
     return run
+
+
+_WINDOW_PREFIXES = (
+    "переключись на окно ",
+    "переключись на ",
+    "активируй окно ",
+    "сверни окно ",
+    "разверни окно ",
+    "фокус на ",
+)
+
+
+def extract_window_target(goal: str) -> str:
+    """Return the window title if the goal asks for a window action."""
+    text = " ".join(str(goal or "").strip().split())
+    lowered = text.casefold()
+    for prefix in _WINDOW_PREFIXES:
+        if lowered.startswith(prefix):
+            return text[len(prefix):].strip(" .")
+    return ""

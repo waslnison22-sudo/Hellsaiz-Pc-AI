@@ -14,10 +14,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hellsaiz_pc_ai.app.agent_tasks import TaskRun, plan_screen_task
+from hellsaiz_pc_ai.app.agent_tasks import (
+    TaskRun,
+    extract_window_target,
+    plan_screen_task,
+    plan_window_task,
+)
 from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
 from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
-from hellsaiz_pc_ai.tools.window_control import describe_visible_windows
+from hellsaiz_pc_ai.tools.window_control import (
+    describe_visible_windows,
+    find_visible_window,
+    focus_visible_window,
+)
 
 STYLE = """
 QDialog#agentPanel {
@@ -128,11 +137,19 @@ class AgentPanel(QDialog):
 
     def run_task(self) -> None:
         goal = self.goal_input.text().strip() or "Разобрать, что происходит на экране"
-        run = plan_screen_task(
-            goal,
-            read_screen=lambda: format_answer(read_screen()),
-            list_windows=lambda: describe_visible_windows(limit=6),
-        )
+        target = extract_window_target(goal)
+        if target:
+            run = plan_window_task(
+                target,
+                find=lambda: find_visible_window(target).output,
+                focus=lambda: focus_visible_window(target).output,
+            )
+        else:
+            run = plan_screen_task(
+                goal,
+                read_screen=lambda: format_answer(read_screen()),
+                list_windows=lambda: describe_visible_windows(limit=6),
+            )
         run.on_update = self._on_update
         self._run = run
         self._on_update(run)

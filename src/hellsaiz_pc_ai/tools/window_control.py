@@ -175,6 +175,32 @@ def _focus_window(target: str) -> ToolResult:
         return ToolResult(False, f"Не удалось переключить окно ({type(exc).__name__}): {exc}")
 
 
+def find_visible_window(target: str) -> ToolResult:
+    """Locate a window by title/process without activating it."""
+    query = " ".join(str(target or "").casefold().split())
+    if not query:
+        return ToolResult(False, "Укажи название окна.")
+    try:
+        windows = _enumerate_windows(_load_user32())
+    except OSError as exc:
+        return ToolResult(False, str(exc))
+    matches = [
+        item
+        for item in windows
+        if query in item["title"].casefold() or query in item["process"].casefold()
+    ]
+    if not matches:
+        return ToolResult(False, f"Не найдено окно по запросу «{target}».")
+    item = matches[0]
+    suffix = f" (ещё {len(matches) - 1})" if len(matches) > 1 else ""
+    return ToolResult(True, f"Найдено: «{item['title']}» — {item['process']}{suffix}")
+
+
+def focus_visible_window(target: str) -> ToolResult:
+    """Public wrapper used by the agent panel (same safe Win32 path)."""
+    return _focus_window(target)
+
+
 def _foreground_window(user32: Any):
     hwnd = user32.GetForegroundWindow()
     if not hwnd or not user32.IsWindow(hwnd):
