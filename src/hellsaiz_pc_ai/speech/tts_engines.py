@@ -51,6 +51,28 @@ def _sapi5_voices() -> tuple[VoiceOption, ...]:
     )
 
 
+def _piper_reason(models_dir: Path | None) -> str:
+    """Explain why Piper is unavailable: no models, or unreadable model files."""
+    if models_dir is None:
+        return "Piper: укажи папку голосов в настройках"
+    try:
+        models = list(models_dir.glob("*.onnx"))
+    except OSError:
+        models = []
+    if not models:
+        return "Piper: скачай голос в разделе «Голоса»"
+    for model in models:
+        config = Path(f"{model}.json")
+        try:
+            with config.open("rb") as handle:
+                handle.read(1)
+        except PermissionError:
+            return "Piper: нет доступа к файлам голоса — перекачай голос в «Голосах»"
+        except OSError:
+            return "Piper: файл голоса повреждён — перекачай его в «Голосах»"
+    return "Piper: голос не выбран"
+
+
 def _piper_voices(models_dir: Path | None) -> tuple[VoiceOption, ...]:
     if models_dir is None:
         return ()
@@ -110,7 +132,7 @@ def list_engines(models_dir: Path | None = None) -> list[EngineInfo]:
             title="Piper (локально)",
             kind="offline",
             available=bool(piper),
-            reason="" if piper else "Piper: скачай голос в разделе «Голоса»",
+            reason="" if piper else _piper_reason(models_dir),
             voices=piper,
         ),
         EngineInfo(
