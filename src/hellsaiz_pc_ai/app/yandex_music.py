@@ -443,6 +443,88 @@ def control_playback(action: str) -> bool:
     return _send_media_key(action)
 
 
+def seek_playback(position_seconds: float) -> bool:
+    """Move the current session to a position; False when the player refuses."""
+    if os.name != "nt":
+        return False
+    target = max(0.0, float(position_seconds))
+    try:
+        import asyncio
+
+        from winrt.windows.media.control import (
+            GlobalSystemMediaTransportControlsSessionManager as Manager,
+        )
+    except ImportError:
+        return False
+
+    from datetime import timedelta
+
+    async def run() -> bool:
+        manager = await Manager.request_async()
+        session = manager.get_current_session()
+        if session is None:
+            return False
+        seek = getattr(session, "try_change_playback_position_async", None)
+        if seek is None:
+            return False
+        try:
+            return bool(await seek(timedelta(seconds=target)))
+        except TypeError:
+            return bool(await seek(int(target * 10_000_000)))
+
+    init = uninit = None
+    try:
+        from winrt import init_apartment, uninit_apartment
+
+        init, uninit = init_apartment, uninit_apartment
+    except ImportError:
+        pass
+    try:
+        if init is not None:
+            init()
+        return asyncio.run(run())
+    except Exception:  # noqa: BLE001 - seek is best effort
+        logging.debug("Media seek failed", exc_info=True)
+        return False
+    finally:
+        if uninit is not None:
+            try:
+                uninit()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def system_volume() -> int | None:
+    """System master volume in percent, or None when unavailable."""
+    if os.name != "nt":
+        return None
+    try:
+        from pycaw.pycaw import AudioUtilities
+
+        speakers = AudioUtilities.GetSpeakers()
+        volume = speakers.EndpointVolume
+        return int(round(volume.GetMasterVolumeLevelScalar() * 100))
+    except Exception:  # noqa: BLE001 - audio APIs are optional
+        logging.debug("System volume read failed", exc_info=True)
+        return None
+
+
+def set_system_volume(percent: int) -> bool:
+    """Set the system master volume; False when unavailable."""
+    if os.name != "nt":
+        return False
+    try:
+        from pycaw.pycaw import AudioUtilities
+
+        speakers = AudioUtilities.GetSpeakers()
+        volume = speakers.EndpointVolume
+        volume.SetMasterVolumeLevelScalar(max(0.0, min(1.0, float(percent) / 100.0)), None)
+        return True
+    except Exception:  # noqa: BLE001
+        logging.debug("System volume set failed", exc_info=True)
+        return False
+
+
 MEDIA_KEYS = {"toggle": 0xB3, "next": 0xB0, "back": 0xB1}
 
 

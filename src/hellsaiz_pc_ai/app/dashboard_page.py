@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QScrollArea,
+    QSlider,
     QLineEdit,
     QProgressBar,
     QPushButton,
@@ -212,18 +213,27 @@ class MediaPollThread(QThread):
 
 
 class MediaProgressBar(QWidget):
-    """Thin rounded progress line for the player card."""
+    """Thin rounded progress line; a click seeks the player."""
+
+    seek_requested = Signal(float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("mediaProgress")
         self.setFixedHeight(6)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._progress = 0.0
 
     def set_progress(self, value: float) -> None:
         self._progress = max(0.0, min(1.0, float(value)))
         self.update()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        if event.button() == Qt.MouseButton.LeftButton and self.width() > 0:
+            fraction = max(0.0, min(1.0, event.position().x() / self.width()))
+            self.seek_requested.emit(fraction)
+        super().mousePressEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
         painter = QPainter(self)
@@ -653,6 +663,11 @@ class DashboardPage(QWidget):
         weather_card.layout().addWidget(weather_note)
         self._weather_note = weather_note
         self._weather_card = weather_card
+        from hellsaiz_pc_ai.app.skeleton import SkeletonBlock
+
+        self._weather_skeleton = SkeletonBlock(height=44, radius=12)
+        self._weather_skeleton.setVisible(False)
+        weather_card.layout().addWidget(self._weather_skeleton)
         weather_updated = QLabel("")
         weather_updated.setObjectName("dashboardCardNote")
         weather_card.layout().addWidget(weather_updated)
@@ -758,10 +773,35 @@ class DashboardPage(QWidget):
         self._media_duration = QLabel("0:00")
         self._media_duration.setObjectName("mediaTime")
         self._media_progress = MediaProgressBar()
+        self._media_progress.setToolTip("Клик по полосе — перемотка")
+        self._media_progress.seek_requested.connect(self._seek_media)
         progress_row.addWidget(self._media_elapsed)
         progress_row.addWidget(self._media_progress, 1)
         progress_row.addWidget(self._media_duration)
         media_card.layout().addLayout(progress_row)
+
+        # Real system volume (pycaw); the row hides when Windows Volume API is absent.
+        from hellsaiz_pc_ai.app.yandex_music import set_system_volume, system_volume
+
+        volume_row = QHBoxLayout()
+        volume_row.setSpacing(8)
+        volume_icon = QLabel("🔊")
+        volume_icon.setObjectName("mediaVolumeIcon")
+        volume_row.addWidget(volume_icon)
+        self._media_volume = QSlider(Qt.Orientation.Horizontal)
+        self._media_volume.setObjectName("mediaVolume")
+        self._media_volume.setRange(0, 100)
+        current_volume = system_volume()
+        self._media_volume.setEnabled(current_volume is not None)
+        if current_volume is not None:
+            self._media_volume.setValue(current_volume)
+        self._media_volume.valueChanged.connect(lambda value: set_system_volume(int(value)))
+        self._media_volume.setToolTip("Громкость Windows")
+        volume_row.addWidget(self._media_volume, 1)
+        media_card.layout().addLayout(volume_row)
+        self._media_source = QLabel("")
+        self._media_source.setObjectName("mediaSource")
+        media_card.layout().addWidget(self._media_source)
 
         controls_row = QHBoxLayout()
         controls_row.setSpacing(12)
@@ -1027,6 +1067,7 @@ class DashboardPage(QWidget):
             self._media_track.setText(session.display_line())
             source = "Яндекс Музыка" if "yandex" in session.app.casefold() else session.app
             self._media_artist.setText(session.clean_artist() or source)
+            self._media_source.setText(f"источник: {source}")
             self._player_state.setText(session.status)
             artwork = getattr(session, "artwork", b"")
             if artwork:
@@ -1055,6 +1096,7 @@ class DashboardPage(QWidget):
         self._media_sticky = False
         self._media_track.setText("Плеер не запущен")
         self._media_artist.setText("Открой Яндекс Музыку")
+        self._media_source.setText("")
         self._player_state.setText("")
         self._set_pulse_playing(False)
         self._set_media_timeline(0.0, 0.0)
@@ -1065,6 +1107,16 @@ class DashboardPage(QWidget):
             self._media_next_button,
         ):
             button.setEnabled(False)
+
+    def _seek_media(self, fraction: float) -> None:
+        from hellsaiz_pc_ai.app.yandex_music import seek_playback
+
+        duration = max(0.0, float(self._media_duration_seconds))
+        if duration <= 0:
+            return
+        target = max(0.0, min(duration, float(fraction) * duration))
+        if seek_playback(target):
+            self._set_media_timeline(target, duration)
 
     def _start_player_watch(self) -> None:
         self._restore_cached_track() if not getattr(self, "_media_sticky", False) else None
@@ -1256,8 +1308,10 @@ class DashboardPage(QWidget):
         if self._weather_worker is not None and self._weather_worker.isRunning():
             return
         self._weather_finished = False
-        self._weather_condition.setText(f"Загружаю погоду для {self._city}…")
-        self._weather_note.setText("Обычно это занимает 1–2 секунды.")
+        self._weather_condition.setText("—")
+        self._weather_note.setText(f"обновляю погоду для {self._city}…")
+        self._weather_skeleton.setVisible(True)
+        self._weather_skeleton.start()
         worker = WeatherWorker(self._city)
         worker.setObjectName("weather_worker")
         self._weather_worker = worker
@@ -1313,6 +1367,12 @@ class DashboardPage(QWidget):
         )
         worker.start()
         QTimer.singleShot(15000, on_timeout)
+
+    def _stop_weather_skeleton(self) -> None:
+        skeleton = getattr(self, "_weather_skeleton", None)
+        if skeleton is not None:
+            skeleton.stop()
+            skeleton.setVisible(False)
 
     def _apply_cached_weather(self) -> None:
         """Offline state: show the saved report, or a human empty state."""
