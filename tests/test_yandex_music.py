@@ -63,7 +63,7 @@ def test_player_card_shows_the_no_player_state(monkeypatch):
 
     page._refresh_now_playing()
 
-    assert page._media_track.text() == "Яндекс Музыка не запущена"
+    assert page._media_track.text() == "Плеер не запущен"
     assert page._media_play_button.isEnabled() is False
 
 

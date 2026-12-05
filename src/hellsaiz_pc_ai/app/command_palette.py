@@ -106,6 +106,10 @@ class CommandPalette(QDialog):
         self.resize(560, 420)
         self.setStyleSheet(PALETTE_STYLE)
         self._actions: list[PaletteAction] = []
+        from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
+
+        self._apply_rounding = lambda: apply_rounded_corners(self, 16)
+        self._apply_rounding()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 12)
@@ -125,6 +129,10 @@ class CommandPalette(QDialog):
         hint = QLabel("Esc — закрыть · Enter — выполнить · Ctrl+K — палитра")
         hint.setObjectName("paletteHint")
         layout.addWidget(hint)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._apply_rounding()
 
     # -- data -----------------------------------------------------------------
     def set_actions(self, actions: list[PaletteAction]) -> None:

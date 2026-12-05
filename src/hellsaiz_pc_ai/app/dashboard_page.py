@@ -705,11 +705,11 @@ class DashboardPage(QWidget):
         cover_row.addWidget(self._media_cover, 0, Qt.AlignmentFlag.AlignVCenter)
         cover_column = QVBoxLayout()
         cover_column.setSpacing(2)
-        self._media_track = QLabel("Яндекс Музыка не запущена")
+        self._media_track = QLabel("Плеер не запущен")
         self._media_track.setObjectName("mediaTrack")
         self._media_track.setWordWrap(False)
         cover_column.addWidget(self._media_track)
-        self._media_artist = QLabel("Нажми на обложку — открою плеер")
+        self._media_artist = QLabel("Открой Яндекс Музыку")
         self._media_artist.setObjectName("mediaArtist")
         self._media_artist.setWordWrap(False)
         cover_column.addWidget(self._media_artist)
@@ -866,8 +866,8 @@ class DashboardPage(QWidget):
             if self.SERVICE_TITLE_RE.search(lowered):
                 playing = None
         if playing is None or not playing.has_track:
-            self._media_track.setText("Яндекс Музыка не запущена")
-            self._media_artist.setText("Нажми «Открыть» — карточка подхватит трек")
+            self._media_track.setText("Плеер не запущен")
+            self._media_artist.setText("Открой Яндекс Музыку")
             self._player_state.setText("")
             self._set_cover(b"", False)
             for button in (
@@ -1015,8 +1015,8 @@ class DashboardPage(QWidget):
                 self._player_state.setText(session.status)
             return
         self._media_sticky = False
-        self._media_track.setText("Яндекс Музыка не запущена")
-        self._media_artist.setText("Нажми на обложку — открою плеер")
+        self._media_track.setText("Плеер не запущен")
+        self._media_artist.setText("Открой Яндекс Музыку")
         self._player_state.setText("")
         self._set_pulse_playing(False)
         self._set_media_timeline(0.0, 0.0)

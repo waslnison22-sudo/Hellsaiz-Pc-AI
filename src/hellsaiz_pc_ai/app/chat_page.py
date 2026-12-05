@@ -558,6 +558,26 @@ class ChatTranscript(QScrollArea):
         self._reposition_greeting_overlay()
         return removed
 
+    def load_messages(self, messages: list[dict[str, str]]) -> None:
+        """Replace the transcript with a stored conversation."""
+        for bubble in list(self._bubbles):
+            self._column_layout.removeWidget(bubble)
+            bubble.hide()
+            bubble.deleteLater()
+        self._bubbles.clear()
+        self._greeting_overlay.hide()
+        if not messages:
+            self._greeting_overlay.show()
+            self._reposition_greeting_overlay()
+            return
+        for entry in messages:
+            role = "user" if str(entry.get("role")) == "user" else "assistant"
+            content = str(entry.get("content") or "")
+            if not content.strip():
+                continue
+            self.add_message(role, content, "")
+        self.verticalScrollBar().setValue(0)
+
     def restore_messages(self, bubbles: list[MessageBubble]) -> None:
         for bubble in bubbles:
             bubble.show()

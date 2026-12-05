@@ -639,21 +639,15 @@ QPushButton#shortcutChip:hover {
     background: rgba(255, 255, 255, 20);
     color: TEXT_PRIMARY;
 }
-QFrame#navRail {
-    background: SURFACE_1;
-    border: 1px solid HAIRLINE;
-    border-radius: 14px;
-}
 QPushButton#navPill {
     background: transparent;
     color: TEXT_SECONDARY;
     border: 0;
     border-radius: 10px;
-    padding: 8px 10px;
-    min-height: 0;
+    padding: 7px 12px;
+    min-height: 30px;
     font-weight: 600;
     font-size: 12px;
-    text-align: left;
 }
 QPushButton#navPill:hover {
     background: SURFACE_3;
@@ -662,7 +656,6 @@ QPushButton#navPill:hover {
 QPushButton#navPill:checked {
     background: SURFACE_3;
     color: TEXT_PRIMARY;
-    border-left: 3px solid ACCENT_SOLID;
 }
 QPushButton#ghostButton {
     background: transparent;
@@ -1237,6 +1230,35 @@ QToolButton#companionCard:hover {
 QToolButton#companionCard:checked {
     border: 1px solid ACCENT_SOLID;
     color: TEXT_PRIMARY;
+}
+
+
+/* ---------- 0.6.0: everything rounded, no square frames ---------- */
+QPushButton {
+    border-radius: 10px;
+}
+QToolButton {
+    border-radius: 10px;
+}
+QComboBox {
+    border-radius: 10px;
+}
+QLineEdit, QTextEdit, QPlainTextEdit {
+    border-radius: 10px;
+}
+QDialog {
+    border-radius: 14px;
+}
+QTabBar::tab {
+    border-radius: 9px;
+    padding: 6px 12px;
+}
+QToolTip {
+    background: #1E1F25;
+    color: #F7F8F8;
+    border: 1px solid rgba(255, 255, 255, 30);
+    border-radius: 8px;
+    padding: 6px 8px;
 }
 """
 

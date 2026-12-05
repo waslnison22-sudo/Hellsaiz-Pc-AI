@@ -896,6 +896,13 @@ def main() -> int:
     mini_button.setFixedHeight(28)
     header_row.addWidget(mini_button)
 
+    history_button = QPushButton("История")
+    history_button.setObjectName("ghostButton")
+    history_button.setToolTip("История чатов: список диалогов по дням")
+    history_button.setCursor(Qt.CursorShape.PointingHandCursor)
+    history_button.setFixedHeight(28)
+    header_row.addWidget(history_button)
+
     clear_button = QPushButton()
     clear_button.setIcon(trash_icon())
     clear_button.setObjectName("ghostButton")
@@ -939,6 +946,29 @@ def main() -> int:
         on_send_main=send_to_main_chat,
     )
     mini_button.clicked.connect(mini_ai_window.toggle)
+
+    def open_chat_history() -> None:
+        from hellsaiz_pc_ai.app.chat_history import ChatHistoryDialog
+
+        dialog = ChatHistoryDialog(
+            window,
+            conversations=store.list_conversations(),
+            on_select=load_conversation,
+            on_new=start_new_conversation,
+        )
+        dialog.show()
+
+    def load_conversation(conversation_id: int) -> None:
+        store.select_conversation(conversation_id)
+        transcript.load_messages(store.recent_messages(100, conversation_id))
+        set_chat_status("Готов")
+
+    def start_new_conversation() -> None:
+        store.create_conversation("Новый чат")
+        transcript.load_messages([])
+        set_chat_status("Готов")
+
+    history_button.clicked.connect(open_chat_history)
 
 
     def set_chat_status(state: str) -> None:
@@ -1007,6 +1037,10 @@ def main() -> int:
     transcript = ChatTranscript()
     home_layout.addWidget(transcript, 1)
     toast = Toast(home_page)
+    try:
+        transcript.load_messages(store.recent_messages(100))
+    except Exception:  # noqa: BLE001 - history must never block startup
+        logging.exception("Could not restore the chat history")
 
     def read_screen_into_chat() -> None:
         """Capture the screen, OCR it and drop the summary into the chat."""
@@ -1248,14 +1282,13 @@ def main() -> int:
     quick_commands_row.setContentsMargins(0, 0, 0, 0)
     quick_commands_row.setSpacing(6)
     for quick_label, quick_command in (
-        ("Что я умею", "что ты умеешь?"),
+        ("Что умею", "что ты умеешь?"),
         ("Погода", "какая погода?"),
-        ("Открой блокнот", "открой блокнот"),
+        ("Блокнот", "открой блокнот"),
         ("Напомни", "напомни "),
-        ("Что на экране", "прочитай экран"),
     ):
         quick_button = QPushButton(quick_label)
-        if quick_label == "Что я умею":
+        if quick_label == "Что умею":
             quick_button.setIcon(sparkles_icon())
         quick_button.setObjectName("secondaryButton")
         quick_button.setToolTip("Вставить в поле ввода")
@@ -4399,13 +4432,12 @@ def main() -> int:
     brand_mark.setFixedSize(34, 34)
     top_bar_layout.addWidget(brand_mark)
 
-    nav_pills = QFrame()
-    nav_pills.setObjectName("navRail")
-    nav_pills.setProperty("legacyName", "navPills")
-    nav_pills.setFixedWidth(118)
-    nav_pills_layout = QVBoxLayout(nav_pills)
-    nav_pills_layout.setContentsMargins(8, 8, 8, 8)
-    nav_pills_layout.setSpacing(6)
+    nav_pills = QWidget()
+    nav_pills.setObjectName("navPills")
+    nav_pills_layout = QHBoxLayout(nav_pills)
+    nav_pills_layout.setContentsMargins(6, 0, 0, 0)
+    nav_pills_layout.setSpacing(4)
+    top_bar_layout.addWidget(nav_pills)
 
     pill_group = QButtonGroup(window)
     pill_group.setExclusive(True)
@@ -4417,7 +4449,6 @@ def main() -> int:
         pill.setObjectName("navPill")
         pill.setCheckable(True)
         pill.setCursor(Qt.CursorShape.PointingHandCursor)
-        pill.setFixedHeight(38)
         pill.setToolTip(f"Открыть страницу «{pill_title}»")
         pill_icon_name = {
             "Главная": "house",
@@ -4463,12 +4494,7 @@ def main() -> int:
     content_layout.setContentsMargins(4, 4, 4, 4)
     content_layout.addWidget(page_stack)
 
-    body_row = QHBoxLayout()
-    body_row.setContentsMargins(16, 0, 16, 14)
-    body_row.setSpacing(12)
-    body_row.addWidget(nav_pills, 0, Qt.AlignmentFlag.AlignTop)
-    body_row.addWidget(content_frame, 1)
-    shell_layout.addLayout(body_row, 1)
+    shell_layout.addWidget(content_frame, 1)
 
     root_layout.addWidget(wallpaper_layer)
     root_layout.addWidget(shell)
