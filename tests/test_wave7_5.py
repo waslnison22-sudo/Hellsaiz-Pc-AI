@@ -45,7 +45,8 @@ def test_dashboard_card_uses_the_knice_radius_and_edge():
     assert "border: 0" in block
 
     source = Path(dashboard_module.__file__).read_text(encoding="utf-8")
-    assert "QColor(theme.surface_1)" in source
+    # flat HUD: no fill, only a hairline separator
+    assert "QColor(theme.surface_1)" not in source
     assert "QPen(border, 1.0)" in source
 
 

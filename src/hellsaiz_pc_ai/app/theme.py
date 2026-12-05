@@ -33,11 +33,11 @@ CARD_SHADOW_ALPHA = 120
 
 # Wave-8 dashboard geometry: one gap for the grid, one padding for cards and
 # margins that leave room for the card shadow (it must not be clipped).
-GRID_GAP = 16
-CARD_PADDING = 15
-DASHBOARD_MARGIN_TOP = 20
-DASHBOARD_MARGIN_SIDE = 28
-DASHBOARD_MARGIN_BOTTOM = 24
+GRID_GAP = 12
+CARD_PADDING = 12
+DASHBOARD_MARGIN_TOP = 12
+DASHBOARD_MARGIN_SIDE = 22
+DASHBOARD_MARGIN_BOTTOM = 10
 GRID_BREAKPOINTS = ((860, 1), (1020, 2), (10**9, 3))
 TEXT_SECONDARY = "#A0A6AE"
 TEXT_MUTED = "#737B85"

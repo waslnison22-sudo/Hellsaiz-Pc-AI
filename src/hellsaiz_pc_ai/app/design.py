@@ -306,9 +306,9 @@ QPushButton {{
     background: {surface_2};
     color: {text_primary};
     border: 1px solid {hairline};
-    border-radius: {radius_sm};
-    padding: 7px 13px;
-    min-height: 22px;
+    border-radius: 9px;
+    padding: 6px 12px;
+    min-height: 20px;
     font-size: 12px;
     font-weight: 600;
 }}
@@ -408,6 +408,10 @@ QPushButton#mediaPlayButton:hover {{
 /* ---------- cards and labels ---------- */
 /* The card paints its own surface and shadow (_ShadowCard): keep QSS free of
    a second border so the cards never show double contours. */
+QScrollArea#dashboardScroll, QWidget#dashboardGridHost {{
+    background: transparent;
+    border: 0;
+}}
 QFrame#dashboardCard {{
     background: transparent;
     border: 0;

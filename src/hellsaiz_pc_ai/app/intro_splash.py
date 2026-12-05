@@ -23,7 +23,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from hellsaiz_pc_ai.app import design
-from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
 
 WIDTH = 520
 HEIGHT = 300
@@ -41,7 +40,9 @@ class IntroSplash(QWidget):
             | Qt.WindowType.SplashScreen
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setAutoFillBackground(False)
         self.setWindowTitle("Hellsaiz — запуск")
         self.setFixedSize(WIDTH, HEIGHT)
         self._icon = icon if icon is not None and not icon.isNull() else None
@@ -54,7 +55,6 @@ class IntroSplash(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._tick)
-        apply_rounded_corners(self, CARD_RADIUS)
 
     # -- lifecycle -----------------------------------------------------------
     def start(self) -> None:
@@ -131,6 +131,10 @@ class IntroSplash(QWidget):
         theme = design.active_theme()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
 
         card = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath()

@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QPushButton
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -43,17 +43,18 @@ def boot() -> None:
 
 def _overlaps(page) -> list[tuple[str, str]]:
     cards = getattr(page, "_cards", [])
-    rects = []
-    for card in cards:
-        top_left = card.mapTo(page, card.rect().topLeft())
-        # ignore the shadow margin so only the visible surface counts
-        margin = getattr(card, "SHADOW_MARGIN", 0)
-        rects.append((card, QRect(top_left, card.size()).adjusted(margin, margin, -margin, -margin)))
+    rects = [(card, card.geometry()) for card in cards]
     found = []
     for index, (card_a, rect_a) in enumerate(rects):
         for card_b, rect_b in rects[index + 1:]:
             if rect_a.intersects(rect_b):
-                found.append((card_a.objectName(), card_b.objectName()))
+                from PySide6.QtWidgets import QLabel
+
+                def _title(card) -> str:
+                    label = card.findChild(QLabel, "dashboardCardTitle")
+                    return label.text() if label is not None else card.objectName()
+
+                found.append((_title(card_a), _title(card_b)))
     return found
 
 
@@ -101,7 +102,7 @@ def step() -> None:
     print(
         f"{width}x{height}: clipped={len(clipped)} overlaps={len(overlaps)} "
         f"hscroll={horizontal_scroll} vscroll={vertical_scroll} shot={path.stat().st_size}",
-        clipped[:5],
+        clipped[:5], overlaps[:3],
     )
     state["index"] += 1
     if state["index"] < len(SIZES):

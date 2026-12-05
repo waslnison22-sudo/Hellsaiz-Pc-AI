@@ -156,26 +156,13 @@ class _ShadowCard(QFrame):
             -self.SHADOW_MARGIN,
             -self.SHADOW_MARGIN,
         )
-        shadow = QColor(theme.ground)
-        for step, alpha in ((6.0, 22), (4.0, 30), (2.0, 38)):
-            path = QPainterPath()
-            path.addRoundedRect(
-                inner.adjusted(-step, -step / 2, step, step * 1.6),
-                self.RADIUS + step,
-                self.RADIUS + step,
-            )
-            shadow.setAlpha(alpha if theme.name != "ivory" else alpha // 3)
-            painter.fillPath(path, shadow)
-        surface = QPainterPath()
-        surface.addRoundedRect(inner, self.RADIUS, self.RADIUS)
-        painter.fillPath(surface, QColor(theme.surface_1))
+        # Flat HUD: cards keep a hairline outline (no fill, no shadow).
         border = QColor(theme.text_primary)
-        border.setAlpha(26 if theme.name != "ivory" else 20)
-        painter.setPen(QPen(border, 1.0))
-        painter.drawLine(
-            QPointF(inner.left() + self.RADIUS, inner.top() + 0.5),
-            QPointF(inner.right() - self.RADIUS, inner.top() + 0.5),
-        )
+        border.setAlpha(34 if theme.name != "ivory" else 30)
+        pen = QPen(border, 1.0)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(inner, self.RADIUS, self.RADIUS)
         painter.end()
 
 
@@ -418,8 +405,8 @@ class DashboardPage(QWidget):
 
         self._build_header(layout)
 
-        # The grid lives in a scroll area so small windows never clip a card:
-        # the scrollbar appears only when the cards do not fit vertically.
+        # Flat HUD: cards sit directly on the page. A scroll area exists only for
+        # narrow windows; at normal widths its scrollbar is always off.
         self._grid_host = QWidget()
         self._grid_host.setObjectName("dashboardGridHost")
         self._grid = QGridLayout(self._grid_host)
@@ -430,7 +417,7 @@ class DashboardPage(QWidget):
         self._grid_scroll.setWidgetResizable(True)
         self._grid_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._grid_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._grid_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._grid_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._grid_scroll.setWidget(self._grid_host)
         self._grid_scroll.viewport().setAutoFillBackground(False)
         layout.addWidget(self._grid_scroll, 1)
@@ -547,7 +534,6 @@ class DashboardPage(QWidget):
         # Spare vertical space belongs to the page bottom, not to the cards.
         self._grid.setRowStretch(card_rows, 1)
         QTimer.singleShot(30, self._sync_card_minimums)
-        self._grid_scroll.verticalScrollBar().setValue(0)
 
     def _sync_card_minimums(self) -> None:
         """Recompute card minimums with the widths the grid actually applied."""
@@ -563,6 +549,8 @@ class DashboardPage(QWidget):
                 layout.sizeHint().height(),
                 layout.minimumSize().height(),
             )
+            if getattr(self, "_compact_mode", False):
+                height = min(height, 220)
             card.setMinimumHeight(max(1, height))
             row = index // max(1, self._columns)
             rows_needed[row] = max(rows_needed.get(row, 0), height)
@@ -572,7 +560,36 @@ class DashboardPage(QWidget):
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
         super().resizeEvent(event)
+        # A scrollbar appears only when the cards genuinely do not fit; at
+        # 1366+ the layout fits and the bar stays hidden.
+        self._grid_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        compact = self.height() < 800
+        if compact != getattr(self, "_compact_mode", False):
+            self._compact_mode = compact
+            self._apply_compact_mode(compact)
         self._relayout_grid(self._grid_scroll.viewport().width())
+
+    def _apply_compact_mode(self, compact: bool) -> None:
+        """Short windows drop secondary decoration instead of scrolling."""
+        layout = getattr(self, "_weather_forecast_layout", None)
+        if layout is not None:
+            for index in range(layout.count()):
+                item = layout.itemAt(index)
+                widget = item.widget() if item is not None else None
+                if widget is not None:
+                    widget.setVisible(not compact)
+        for name in ("_quick_hint", "_weather_note", "_media_source", "_weather_skeleton"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setVisible(not compact)
+        for name in ("_media_volume", "_media_volume_icon"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setVisible(not compact)
+        self._lock_card_minimums()
+        if compact:
+            for card in self._cards:
+                card.setMinimumHeight(min(card.minimumHeight(), 220))
 
     def _title_label(self, title: str) -> QLabel:
         label = QLabel(title)
@@ -787,6 +804,7 @@ class DashboardPage(QWidget):
         volume_row = QHBoxLayout()
         volume_row.setSpacing(8)
         volume_icon = QLabel("🔊")
+        self._media_volume_icon = volume_icon
         volume_icon.setObjectName("mediaVolumeIcon")
         volume_row.addWidget(volume_icon)
         self._media_volume = QSlider(Qt.Orientation.Horizontal)
@@ -1190,6 +1208,7 @@ class DashboardPage(QWidget):
         card.layout().addLayout(self._recent_layout)
         hint = QLabel("Enter — отправить, Esc — сбросить")
         hint.setObjectName("dashboardCardNote")
+        self._quick_hint = hint
         card.layout().addWidget(hint)
         self._refresh_recent_commands()
         logging.info("DashboardPage ctor: quick commands card done.")
@@ -1417,7 +1436,7 @@ class DashboardPage(QWidget):
         self._weather_finished = False
         self._weather_condition.setText("—")
         self._weather_note.setText(f"обновляю погоду для {self._city}…")
-        self._weather_skeleton.setVisible(True)
+        self._weather_skeleton.setVisible(not getattr(self, "_compact_mode", False))
         self._weather_skeleton.start()
         worker = WeatherWorker(self._city)
         worker.setObjectName("weather_worker")
