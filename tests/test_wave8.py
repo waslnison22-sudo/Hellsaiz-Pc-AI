@@ -161,7 +161,7 @@ def test_knice_card_style_is_a_dashboard_token():
     stylesheet = build_dark_stylesheet()
     block = stylesheet.rsplit("QFrame#dashboardCard {", 1)[1].split("}", 1)[0]
 
-    assert "border-radius: 16px" in block
+    assert "border-radius: 20px" in block
 
 
 @requires_qt

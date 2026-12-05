@@ -74,7 +74,6 @@ class ChatHistoryDialog(QDialog):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setModal(True)
         self.resize(360, 480)
-        self.setStyleSheet(DIALOG_STYLE)
         self._on_select = on_select
         self._on_new = on_new
         from hellsaiz_pc_ai.app.rounded import apply_rounded_corners

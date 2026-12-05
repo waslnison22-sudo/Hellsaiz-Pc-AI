@@ -104,7 +104,6 @@ class CommandPalette(QDialog):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setModal(True)
         self.resize(560, 420)
-        self.setStyleSheet(PALETTE_STYLE)
         self._actions: list[PaletteAction] = []
         from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
 

@@ -21,7 +21,7 @@ def test_theme_keeps_buttons_readable():
 def test_dark_theme_uses_the_astra_palette():
     stylesheet = build_dark_stylesheet()
 
-    assert "#08090A" in stylesheet
+    assert "#090A0C" in stylesheet
     assert "#171716" in stylesheet
     assert "QWidget#wallpaperDim" in stylesheet
     assert "rgba(232, 194, 158" in stylesheet

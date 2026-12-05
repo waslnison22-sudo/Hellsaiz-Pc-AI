@@ -15,7 +15,6 @@ from hellsaiz_pc_ai.app.dashboard_texts import (
     system_comment,
 )
 from hellsaiz_pc_ai.app.theme import (
-    CARD_RADIUS,
     DASHBOARD_BACKDROP,
     DASHBOARD_HOVER,
     DASHBOARD_SURFACE,
@@ -35,28 +34,23 @@ requires_dashboard_module = pytest.mark.skipif(
 
 @requires_dashboard_module
 def test_dashboard_card_uses_the_knice_radius_and_edge():
-    """Wave 8 paints the surface and the soft shadow inside the card widget.
+    """The card surface, shadow and radius come from the design tokens."""
+    from hellsaiz_pc_ai.app import design
 
-    The stylesheet keeps only the radius; the shadow, surface colour and the
-    inset top highlight moved into _ShadowCard.paintEvent, so the contract now
-    reads the tokens plus the radius from the stylesheet.
-    """
-    stylesheet = build_dark_stylesheet()
-    block = stylesheet.rsplit("QFrame#dashboardCard {", 1)[1].split("}", 1)[0]
-    source = Path(dashboard_module.__file__).read_text(encoding="utf-8")
+    theme = design.active_theme()
+    sheet = design.build_stylesheet(theme)
+    block = sheet.rsplit("QFrame#dashboardCard {", 1)[1].split("}", 1)[0]
 
-    assert f"border-radius: {CARD_RADIUS}" in block
-    assert CARD_RADIUS == "16px"
-    assert "QColor(33, 34, 38)" in source
-    assert "QColor(255, 255, 255, 18)" in source
-    assert DASHBOARD_SURFACE == "#1E1F25"
+    assert f"border-radius: {theme.radius_lg}" in block
+    assert theme.hairline in block
+    assert theme.surface_1 in block
 
 
 def test_dashboard_surface_and_backdrop_colours():
     stylesheet = build_dark_stylesheet()
 
-    assert DASHBOARD_SURFACE == "#1E1F25"
-    assert DASHBOARD_BACKDROP == "#101113"
+    assert DASHBOARD_SURFACE == "#22262B"
+    assert DASHBOARD_BACKDROP == "#111316"
     assert DASHBOARD_HOVER == "#2a2b30"
     assert DASHBOARD_BACKDROP in stylesheet
 

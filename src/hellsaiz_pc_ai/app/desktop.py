@@ -67,7 +67,6 @@ from hellsaiz_pc_ai.app.ui_icons import (
     sparkles_icon,
     trash_icon,
 )
-from hellsaiz_pc_ai.app.theme import build_dark_stylesheet
 from hellsaiz_pc_ai.app import persona as _persona_module
 from hellsaiz_pc_ai.app import persona_runtime
 from hellsaiz_pc_ai.app.file_access import (
@@ -332,12 +331,10 @@ def main() -> int:
         )
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import (
-            QColor,
             QDesktopServices,
             QIcon,
             QImageReader,
             QMovie,
-            QPainter,
             QPixmap,
         )
         from PySide6.QtWidgets import (
@@ -357,7 +354,7 @@ def main() -> int:
             QMessageBox,
             QScrollArea,
             QPushButton,
-            QSplashScreen,
+            QSizePolicy,
             QSlider,
             QStackedLayout,
             QStyle,
@@ -421,53 +418,28 @@ def main() -> int:
     if not window_icon.isNull():
         app.setWindowIcon(window_icon)
 
+    # HUD 2.1 intro: design theme first, then an animated splash with real stages.
+    from hellsaiz_pc_ai.app import design
+
+    design.set_active_theme(design.load_theme(settings.workflows_path.parent))
+    design.apply(app)
+
     splash = None
     splash_shown_at = 0.0
     master_icon = assets_dir / "icon_512.png"
-    if master_icon.is_file():
-        master = QPixmap(str(master_icon))
-        if not master.isNull():
-            board = QPixmap(460, 460)
-            board.fill(QColor("#0B0B0B"))
-            painter = QPainter(board)
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            logo = master.scaled(
-                240, 240,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            painter.drawPixmap((460 - logo.width()) // 2, 92, logo)
-            title_font = painter.font()
-            title_font.setPointSize(20)
-            title_font.setBold(True)
-            painter.setFont(title_font)
-            painter.setPen(QColor("#F2EFEA"))
-            painter.drawText(
-                board.rect().adjusted(0, 344, 0, 0),
-                Qt.AlignmentFlag.AlignHCenter,
-                "Hellsaiz",
-            )
-            small_font = painter.font()
-            small_font.setPointSize(10)
-            small_font.setBold(False)
-            painter.setFont(small_font)
-            painter.setPen(QColor("#A6A29C"))
-            painter.drawText(
-                board.rect().adjusted(0, 386, 0, 0),
-                Qt.AlignmentFlag.AlignHCenter,
-                f"версия {APP_VERSION}",
-            )
-            painter.end()
-            splash = QSplashScreen(board)
-            splash.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
-            splash.show()
-            splash_shown_at = time.monotonic()
-            splash_fade = QPropertyAnimation(splash, b"windowOpacity", splash)
-            splash_fade.setDuration(220)
-            splash_fade.setStartValue(0.0)
-            splash_fade.setEndValue(1.0)
-            splash_fade.start()
-            app.aboutToQuit.connect(splash.close)
+    icon_pixmap = QPixmap(str(master_icon)) if master_icon.is_file() else None
+    if icon_pixmap is not None and icon_pixmap.isNull():
+        icon_pixmap = None
+    try:
+        from hellsaiz_pc_ai.app.intro_splash import IntroSplash
+
+        splash = IntroSplash(icon_pixmap, APP_VERSION)
+        splash.start()
+        splash_shown_at = time.monotonic()
+        app.aboutToQuit.connect(splash.close)
+    except Exception:  # noqa: BLE001 - the splash must never block startup
+        logging.exception("Intro splash failed to start")
+        splash = None
 
     instance_lock = SingleInstanceLock(settings.workflows_path.parent / "assistant.lock")
     if not instance_lock.acquire():
@@ -490,6 +462,8 @@ def main() -> int:
         vision_settings
     ) = build_runtime(settings)
     logging.info("Desktop startup: runtime built.")
+    if splash is not None:
+        splash.set_stage("готовлю модель и команды", 0.22)
     file_access_path = settings.workflows_path.parent / "file_access.json"
     vision_settings_path = settings.workflows_path.parent / "vision.json"
     active_voice = {"name": str(profile_data.get("voice_name") or settings.speech.tts_voice_name)}
@@ -1695,6 +1669,8 @@ def main() -> int:
         "Desktop startup: assistant voice list refresh dispatched to background worker."
     )
     logging.info("Desktop startup: pages: building pages block started.")
+    if splash is not None:
+        splash.set_stage("собираю страницы", 0.45)
 
     from hellsaiz_pc_ai.app.skills_page import SkillsPage
     from hellsaiz_pc_ai.app.hud_components import EmptyState, PageFader
@@ -2507,6 +2483,8 @@ def main() -> int:
     save_sapi_options_button.clicked.connect(save_sapi_options)
     QTimer.singleShot(80, refresh_voice_library)
     logging.info("Desktop startup: voices tab built; library refresh deferred.")
+    if splash is not None:
+        splash.set_stage("подключаю голоса", 0.62)
     tabs.addTab(voices_page, "Голоса")
     refresh_system_voice_list()
     logging.info(
@@ -4431,14 +4409,17 @@ def main() -> int:
     brand_mark = QLabel("H")
     brand_mark.setObjectName("brandMark")
     brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    brand_mark.setFixedSize(34, 34)
-    top_bar_layout.addWidget(brand_mark)
+    brand_mark.setFixedSize(32, 32)
+    brand_mark.setToolTip("Hellsaiz PC AI — профиль и быстрые настройки")
+    brand_mark.setCursor(Qt.CursorShape.PointingHandCursor)
+    top_bar_layout.addWidget(brand_mark, 0, Qt.AlignmentFlag.AlignVCenter)
 
     nav_pills = QWidget()
     nav_pills.setObjectName("navPills")
     nav_pills_layout = QHBoxLayout(nav_pills)
     nav_pills_layout.setContentsMargins(6, 0, 0, 0)
     nav_pills_layout.setSpacing(4)
+    nav_pills.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     top_bar_layout.addWidget(nav_pills)
 
     pill_group = QButtonGroup(window)
@@ -4475,14 +4456,34 @@ def main() -> int:
     skills_button.clicked.connect(lambda: show_page(skills_title))
     top_bar_layout.addWidget(skills_button)
 
+    assistant_state = QLabel("●")
+    assistant_state.setObjectName("assistantState")
+    assistant_state.setToolTip("Помощник готов")
+    top_bar_layout.addWidget(assistant_state, 0, Qt.AlignmentFlag.AlignVCenter)
     clock_label = QLabel()
     clock_label.setObjectName("topBarMeta")
-    top_bar_layout.addWidget(clock_label)
+    top_bar_layout.addWidget(clock_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
     def refresh_clock() -> None:
         clock_label.setText(datetime.now().strftime("%H:%M"))
 
-    refresh_clock()
+    def open_profile_menu() -> None:
+        from PySide6.QtWidgets import QMenu
+
+        menu = QMenu(window)
+        menu.setObjectName("profileMenu")
+        menu.addAction("Открыть настройки", lambda: show_page("Настройки"))
+        menu.addAction("Голоса и озвучка", lambda: show_page("Голоса"))
+        theme_menu = menu.addMenu("Тема оформления")
+        theme_menu.addAction("Midnight", lambda: switch_theme("midnight"))
+        theme_menu.addAction("Graphite", lambda: switch_theme("graphite"))
+        theme_menu.addAction("Ivory", lambda: switch_theme("ivory"))
+        menu.addSeparator()
+        menu.addAction("Палитра команд (Ctrl+K)", open_command_palette)
+        menu.exec(brand_mark.mapToGlobal(brand_mark.rect().bottomLeft()))
+
+    brand_mark.mousePressEvent = lambda event: open_profile_menu()  # type: ignore[method-assign]
+
     clock_timer = QTimer(window)
     clock_timer.timeout.connect(refresh_clock)
     clock_timer.start(30000)
@@ -4559,6 +4560,19 @@ def main() -> int:
                 "palette-agent", "Агент: траектория задачи",
                 "Прочитать экран, собрать окна, показать шаги", "агент шаги траектория план",
                 open_agent_panel,
+            ),
+            PaletteAction(
+                "theme-midnight", "Тема: Midnight", "Тёплый почти-чёрный", "тема оформление midnight",
+                lambda: switch_theme("midnight"),
+            ),
+            PaletteAction(
+                "theme-graphite", "Тема: Graphite", "Холодный графит, голубой акцент",
+                "тема оформление graphite",
+                lambda: switch_theme("graphite"),
+            ),
+            PaletteAction(
+                "theme-ivory", "Тема: Ivory", "Светлая тема", "тема оформление ivory светлая",
+                lambda: switch_theme("ivory"),
             ),
         ]
 
@@ -4673,7 +4687,25 @@ def main() -> int:
             wallpaper_layer.setPixmap(scale_wallpaper(pixmap, mode))
 
     apply_wallpaper()
-    window.setStyleSheet(build_dark_stylesheet())
+    from hellsaiz_pc_ai.app import design as _design
+
+    window_sheet = _design.apply(app)
+
+    def switch_theme(name: str) -> None:
+        if not _design.save_theme(name, settings.workflows_path.parent):
+            return
+        _design.set_active_theme(name)
+        _design.apply(app)
+        try:
+            wallpaper_layer.setVisible(name != "ivory")
+        except NameError:
+            pass
+        try:
+            window.style().unpolish(window)
+            window.style().polish(window)
+            window.update()
+        except Exception:  # noqa: BLE001 - restyling is cosmetic
+            pass
     wallpaper_fit_combo.currentIndexChanged.connect(change_wallpaper_fit)
 
     class WallpaperResizeBridge(QObject):

@@ -120,7 +120,6 @@ class MiniAiWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(STYLE)
         self.setMinimumSize(380, 300)
         self.resize(480, 400)
         self._on_ask = on_ask

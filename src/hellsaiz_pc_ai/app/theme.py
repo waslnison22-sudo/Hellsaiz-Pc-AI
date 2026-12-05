@@ -16,16 +16,16 @@ GLASS_RADIUS = "14px"
 # knice tokens for the main dashboard: denser surface, 22px cards, layered
 # shadow (applied as a QGraphicsDropShadowEffect) and an inset top highlight.
 # HUD 2.0: warm near-black ground, layered surfaces and hairline borders (Linear).
-GROUND = "#08090A"
-BACKDROP = "#101113"
-SURFACE_1 = "#16171C"
-SURFACE_2 = "#1E1F25"
-SURFACE_3 = "#26272E"
+GROUND = "#090A0C"
+BACKDROP = "#111316"
+SURFACE_1 = "#191C20"
+SURFACE_2 = "#22262B"
+SURFACE_3 = "#2A2F35"
 HAIRLINE = "rgba(255, 255, 255, 16)"
 DASHBOARD_SURFACE = SURFACE_2
 DASHBOARD_HOVER = "#2a2b30"
 DASHBOARD_BACKDROP = BACKDROP
-CARD_RADIUS = "16px"
+CARD_RADIUS = "20px"
 CARD_EDGE = HAIRLINE
 CARD_SHADOW_BLUR = 20
 CARD_SHADOW_OFFSET_Y = 6
@@ -33,15 +33,15 @@ CARD_SHADOW_ALPHA = 120
 
 # Wave-8 dashboard geometry: one gap for the grid, one padding for cards and
 # margins that leave room for the card shadow (it must not be clipped).
-GRID_GAP = 20
-CARD_PADDING = 18
-DASHBOARD_MARGIN_TOP = 36
+GRID_GAP = 16
+CARD_PADDING = 15
+DASHBOARD_MARGIN_TOP = 20
 DASHBOARD_MARGIN_SIDE = 28
 DASHBOARD_MARGIN_BOTTOM = 24
 GRID_BREAKPOINTS = ((860, 1), (1020, 2), (10**9, 3))
-TEXT_SECONDARY = "#9CA3AF"
-TEXT_MUTED = "#A6A29C"
-TEXT_PRIMARY = "#F2EFEA"
+TEXT_SECONDARY = "#A0A6AE"
+TEXT_MUTED = "#737B85"
+TEXT_PRIMARY = "#F1F3F5"
 
 # Wave 9E tokens: surfaces, states, radii and the chat bubble contract.
 SURFACE_RAISED = "#2A2B30"
@@ -77,11 +77,11 @@ FONT_EMPHASIS = "15px"
 FONT_PAGE_TITLE = "19px"
 FONT_SCREEN_TITLE = "22px"
 
-CHAT_BUBBLE_RADIUS = "16px"
-ACCENT_SOLID = "#E8C29E"
-TEXT_ON_ACCENT = "#1B1B19"
-ACCENT_HOVER = "#F2D3B6"
-ACCENT_PRESSED = "#D9AE85"
+CHAT_BUBBLE_RADIUS = "14px"
+ACCENT_SOLID = "#DCE3EA"
+TEXT_ON_ACCENT = "#0C1013"
+ACCENT_HOVER = "#EDF2F7"
+ACCENT_PRESSED = "#C6CFD8"
 CHAT_BUBBLE_USER_BG = ACCENT_SOLID
 CHAT_BUBBLE_ASSISTANT_BG = DASHBOARD_SURFACE
 CHAT_BUBBLE_SYSTEM_BG = DASHBOARD_BACKDROP
@@ -1140,9 +1140,9 @@ QPushButton#chatClearButton:hover {
 }
 QTextEdit#chatComposer {
     background: transparent;
-    color: #F2EFEA;
+    color: #F1F3F5;
     border: 0;
-    border-radius: 16px;
+    border-radius: 20px;
     padding: 10px 16px;
     font-size: 16px;
     line-height: 1.45;

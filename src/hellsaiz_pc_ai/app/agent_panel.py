@@ -82,7 +82,6 @@ class AgentPanel(QDialog):
         self.setObjectName("agentPanel")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setModal(False)
-        self.setStyleSheet(STYLE)
         self.resize(520, 440)
         self._on_send_to_chat = on_send_to_chat
         self._run: TaskRun | None = None

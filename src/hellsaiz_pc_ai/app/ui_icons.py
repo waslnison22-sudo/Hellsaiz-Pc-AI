@@ -52,14 +52,14 @@ def sparkles_icon(color: str = _MUTED) -> QIcon:
     return load_icon("sparkles", color)
 
 
-def media_back_icon() -> QIcon:
+def media_back_icon(color: str = _LIGHT) -> QIcon:
     """Skip to the previous track."""
-    return load_icon("skip-back", _LIGHT)
+    return load_icon("skip-back", color)
 
 
-def media_next_icon() -> QIcon:
+def media_next_icon(color: str = _LIGHT) -> QIcon:
     """Skip to the next track."""
-    return load_icon("skip-forward", _LIGHT)
+    return load_icon("skip-forward", color)
 
 
 def media_play_icon(color: str = _LIGHT) -> QIcon:

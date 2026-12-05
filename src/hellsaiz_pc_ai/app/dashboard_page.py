@@ -44,8 +44,6 @@ from hellsaiz_pc_ai.tools.public_info import (
 )
 
 from hellsaiz_pc_ai.app.theme import (
-    ACCENT_HOVER,
-    ACCENT_PRESSED,
     ACCENT_SOLID,
     TEXT_ON_ACCENT,
     GLASS_BORDER,
@@ -140,10 +138,13 @@ class _ShadowCard(QFrame):
     drawn in paintEvent with an internal shadow margin instead.
     """
 
-    RADIUS = 22
+    RADIUS = 20
     SHADOW_MARGIN = 10
 
     def paintEvent(self, event: Any) -> None:  # noqa: N802 (Qt naming)
+        from hellsaiz_pc_ai.app import design
+
+        theme = design.active_theme()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         inner = QRectF(self.rect()).adjusted(
@@ -152,18 +153,22 @@ class _ShadowCard(QFrame):
             -self.SHADOW_MARGIN,
             -self.SHADOW_MARGIN,
         )
-        for step, alpha in ((6.0, 16), (4.0, 24), (2.0, 32)):
+        shadow = QColor(theme.ground)
+        for step, alpha in ((6.0, 22), (4.0, 30), (2.0, 38)):
             path = QPainterPath()
             path.addRoundedRect(
                 inner.adjusted(-step, -step / 2, step, step * 1.6),
                 self.RADIUS + step,
                 self.RADIUS + step,
             )
-            painter.fillPath(path, QColor(4, 5, 8, alpha))
+            shadow.setAlpha(alpha if theme.name != "ivory" else alpha // 3)
+            painter.fillPath(path, shadow)
         surface = QPainterPath()
         surface.addRoundedRect(inner, self.RADIUS, self.RADIUS)
-        painter.fillPath(surface, QColor(33, 34, 38))
-        painter.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
+        painter.fillPath(surface, QColor(theme.surface_1))
+        border = QColor(theme.text_primary)
+        border.setAlpha(26 if theme.name != "ivory" else 20)
+        painter.setPen(QPen(border, 1.0))
         painter.drawLine(
             QPointF(inner.left() + self.RADIUS, inner.top() + 0.5),
             QPointF(inner.right() - self.RADIUS, inner.top() + 0.5),
@@ -241,8 +246,8 @@ class PulseCover(QWidget):
     changes: only the plate around the artwork pulses.
     """
 
-    SIZE = 88
-    ART = 64
+    SIZE = 80
+    ART = 58
 
     clicked = Signal()
 
@@ -394,6 +399,9 @@ class DashboardPage(QWidget):
         logging.info("DashboardPage ctor: entered.")
 
         self._cards: list[QFrame] = []
+        # 12-column spec written as spans on a 3-column grid:
+        # weather 4 | music 4 | quick 4  ·  system 4 | last answer 8
+        self._card_spans: list[int] = [1, 1, 1, 1, 2]
         self._columns = 0
 
         self._build_header(layout)
@@ -491,17 +499,22 @@ class DashboardPage(QWidget):
             self._grid.addWidget(card, index // columns, index % columns)
         for column in range(3):
             self._grid.setColumnStretch(column, 1 if column < columns else 0)
-        card_rows = (len(self._cards) + columns - 1) // columns
-        # Place every card exactly once; a short last row spans the free columns.
+        # Place every card exactly once; spans follow the 12-column spec.
         placements: list[tuple[Any, int, int, int, int]] = []
+        row = 0
+        column = 0
         for index, card in enumerate(self._cards):
-            row, column = divmod(index, columns)
-            placements.append((card, row, column, 1, 1))
-        remainder = len(self._cards) % columns
-        if self._cards and 0 < remainder < columns:
-            last_row = card_rows - 1
-            span = columns - remainder + 1
-            placements[-1] = (self._cards[-1], last_row, remainder - 1, 1, span)
+            span = self._card_spans[index] if index < len(self._card_spans) else 1
+            span = max(1, min(span, columns))
+            if column + span > columns:
+                row += 1
+                column = 0
+            placements.append((card, row, column, 1, span))
+            column += span
+            if column >= columns:
+                row += 1
+                column = 0
+        card_rows = max(1, row + (1 if column else 0))
         for card, row, column, row_span, column_span in placements:
             self._grid.addWidget(card, row, column, row_span, column_span)
         for row in range(12):
@@ -518,6 +531,7 @@ class DashboardPage(QWidget):
         # Spare vertical space belongs to the page bottom, not to the cards.
         self._grid.setRowStretch(card_rows, 1)
         QTimer.singleShot(30, self._sync_card_minimums)
+        self._grid_scroll.verticalScrollBar().setValue(0)
 
     def _sync_card_minimums(self) -> None:
         """Recompute card minimums with the widths the grid actually applied."""
@@ -699,6 +713,12 @@ class DashboardPage(QWidget):
 
     # ------------------------------------------------------------------ media
 
+    @staticmethod
+    def _icon_tint() -> str:
+        from hellsaiz_pc_ai.app import design
+
+        return design.active_theme().text_primary
+
     def _build_media_card(self) -> None:
         media_card = self._make_card_frame()
 
@@ -747,7 +767,7 @@ class DashboardPage(QWidget):
         controls_row.setSpacing(12)
         controls_row.addStretch(1)
         self._media_back_button = self._icon_button(
-            "mediaButton", media_back_icon(), "Предыдущий трек"
+            "mediaButton", media_back_icon(self._icon_tint()), "Предыдущий трек"
         )
         self._media_back_button.clicked.connect(lambda: self._send_media_command("back"))
         controls_row.addWidget(self._media_back_button)
@@ -755,24 +775,27 @@ class DashboardPage(QWidget):
         self._media_play_button.setObjectName("mediaPlayButton")
         self._media_play_button.setIcon(media_play_icon(TEXT_ON_ACCENT))
         self._media_play_button.setToolTip("Играть или пауза")
+        from hellsaiz_pc_ai.app import design as _design
+
+        _accent = _design.active_theme()
         self._media_play_button.setStyleSheet(
-            f"QPushButton {{ background: {ACCENT_SOLID}; border: 0; border-radius: 24px;"
-            f" padding: 0; }}"
-            f"QPushButton:hover {{ background: {ACCENT_HOVER}; }}"
-            f"QPushButton:pressed {{ background: {ACCENT_PRESSED}; }}"
+            f"QPushButton {{ background: {_accent.accent}; border: 0;"
+            f" border-radius: 22px; padding: 0; }}"
+            f"QPushButton:hover {{ background: {_accent.accent_hover}; }}"
+            f"QPushButton:pressed {{ background: {_accent.accent_pressed}; }}"
         )
         self._media_play_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._media_play_button.setFixedSize(48, 48)
+        self._media_play_button.setFixedSize(44, 44)
         self._media_play_button.clicked.connect(self._toggle_media)
         controls_row.addWidget(self._media_play_button)
         self._media_next_button = self._icon_button(
-            "mediaButton", media_next_icon(), "Следующий трек"
+            "mediaButton", media_next_icon(self._icon_tint()), "Следующий трек"
         )
         self._media_next_button.clicked.connect(lambda: self._send_media_command("next"))
         controls_row.addWidget(self._media_next_button)
         controls_row.addStretch(1)
         for button in (self._media_back_button, self._media_next_button):
-            button.setFixedSize(38, 38)
+            button.setFixedSize(36, 36)
         media_card.layout().addLayout(controls_row)
 
         self._media_misses = 0
@@ -883,6 +906,8 @@ class DashboardPage(QWidget):
             self._media_artist.setText("Открой Яндекс Музыку")
             self._player_state.setText("")
             self._set_cover(b"", False)
+            for widget in (self._media_progress, self._media_elapsed, self._media_duration):
+                widget.setVisible(False)
             for button in (
                 self._media_back_button,
                 self._media_play_button,
