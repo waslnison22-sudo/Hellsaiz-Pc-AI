@@ -66,7 +66,8 @@ from hellsaiz_pc_ai.app.ui_icons import (
     refresh_icon,
     send_light_icon,
 )
-from hellsaiz_pc_ai.app.system_metrics import system_snapshot
+from hellsaiz_pc_ai.app.recent_commands import add_recent, load_recent
+from hellsaiz_pc_ai.app.system_metrics import extended_snapshot
 from hellsaiz_pc_ai.app.weather_cache import (
     load_weather_cache,
     save_weather_cache,
@@ -1157,6 +1158,7 @@ class DashboardPage(QWidget):
         self._quick_input = QLineEdit()
         self._quick_input.setObjectName("quickCommandInput")
         self._quick_input.setPlaceholderText("Спросить Hellsaiz…")
+        self._quick_input.setMinimumHeight(38)
         self._quick_input.returnPressed.connect(self._send_quick_command)
         self._quick_input.installEventFilter(self)
         capsule_row.addWidget(self._quick_input, 1)
@@ -1180,10 +1182,42 @@ class DashboardPage(QWidget):
             chips_row.addWidget(chip)
         chips_row.addStretch(1)
         card.layout().addLayout(chips_row)
+        self._recent_layout = QHBoxLayout()
+        self._recent_layout.setSpacing(6)
+        self._recent_chips: list[QPushButton] = []
+        card.layout().addLayout(self._recent_layout)
         hint = QLabel("Enter — отправить, Esc — сбросить")
         hint.setObjectName("dashboardCardNote")
         card.layout().addWidget(hint)
+        self._refresh_recent_commands()
         logging.info("DashboardPage ctor: quick commands card done.")
+
+    def _refresh_recent_commands(self) -> None:
+        while self._recent_layout.count():
+            item = self._recent_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._recent_chips.clear()
+        recent = load_recent()
+        if not recent:
+            return
+        caption = QLabel("Недавние:")
+        caption.setObjectName("dashboardCardNote")
+        self._recent_layout.addWidget(caption)
+        for command in recent:
+            chip = QPushButton(command if len(command) <= 22 else command[:21] + "…")
+            chip.setObjectName("chatQuickCommand")
+            chip.setToolTip(f"Повторить: {command}")
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(lambda _checked=False, text=command: self._repeat_command(text))
+            self._recent_layout.addWidget(chip)
+            self._recent_chips.append(chip)
+        self._recent_layout.addStretch(1)
+
+    def _repeat_command(self, command: str) -> None:
+        self._quick_input.setText(command)
+        self._send_quick_command()
 
     def _use_quick_chip(self, command: str) -> None:
         self._quick_input.setText(command)
@@ -1195,6 +1229,8 @@ class DashboardPage(QWidget):
         if not command:
             return
         self._quick_input.clear()
+        add_recent(command)
+        self._refresh_recent_commands()
         self._on_send(command)
         self._on_open_chat()
 
@@ -1211,17 +1247,24 @@ class DashboardPage(QWidget):
         self._system_rows: dict[str, dict[str, Any]] = {}
         self._system_bars_layout = QVBoxLayout()
         self._system_bars_layout.setSpacing(6)
-        for name in ("CPU", "RAM", "GPU"):
+        for name, caption in (
+            ("CPU", "CPU"),
+            ("RAM", "RAM"),
+            ("GPU", "GPU"),
+            ("VRAM", "VRAM"),
+            ("DISK", "Диск"),
+        ):
             row = QHBoxLayout()
             row.setSpacing(8)
-            label = QLabel(name)
-            label.setStyleSheet(f"color:{TEXT_MUTED}; font-size:12px;")
+            label = QLabel(caption)
+            label.setObjectName("systemRowLabel")
             row.addWidget(label, 0, Qt.AlignmentFlag.AlignLeft)
             bar = QProgressBar()
             bar.setObjectName("systemBar")
             bar.setRange(0, 100)
             bar.setValue(0)
             bar.setTextVisible(False)
+            bar.setFixedHeight(5)
             row.addWidget(bar, 1)
             value = QLabel("—")
             value.setObjectName("systemBarValue")
@@ -1232,6 +1275,11 @@ class DashboardPage(QWidget):
                 "bar": bar,
                 "value": value,
             }
+        self._system_rows["TEMP"] = {
+            "widgets": (),
+            "bar": None,
+            "value": QLabel(""),
+        }
         card.layout().addLayout(self._system_bars_layout)
         card.layout().addStretch(1)
         self._system_comment = QLabel(system_comment(None))
@@ -1241,20 +1289,42 @@ class DashboardPage(QWidget):
         logging.info("DashboardPage ctor: system card done.")
 
     def _refresh_metrics(self) -> None:
-        cpu, ram, gpu = system_snapshot()
-        for name, value in (("CPU", cpu), ("RAM", ram), ("GPU", gpu)):
+        metrics = extended_snapshot()
+        cpu = metrics.cpu or 0.0
+        values = {
+            "CPU": metrics.cpu,
+            "RAM": metrics.ram,
+            "GPU": metrics.gpu,
+            "VRAM": metrics.vram_percent,
+            "DISK": metrics.disk_percent,
+        }
+        for name, value in values.items():
             row = self._system_rows.get(name)
             if row is None:
                 continue
-            for widget in row["widgets"]:
-                widget.setVisible(value is not None)
+            bar = row["bar"]
+            label = row["value"]
             if value is None:
-                continue
-            row["bar"].setValue(int(round(value)))
-            text_value = f"{int(round(value))}%"
-            if row["value"].text() != text_value:
-                row["value"].setText(text_value)
-                self._flash_widget(row["value"])
+                # Honest "not available" instead of a fake number.
+                bar.setValue(0)
+                bar.setVisible(False)
+                label.setText("Недоступно")
+                label.setProperty("metricState", "unavailable")
+            else:
+                bar.setVisible(True)
+                bar.setValue(int(round(value)))
+                label.setText(f"{int(round(value))}%")
+                state = "critical" if value >= 90 else ("warn" if value >= 75 else "ok")
+                label.setProperty("metricState", state)
+                self._flash_widget(label)
+            label.style().unpolish(label)
+            label.style().polish(label)
+        temp_row = self._system_rows.get("TEMP")
+        if temp_row is not None:
+            temperature = metrics.temperature
+            temp_row["value"].setText(
+                "Температура: недоступна" if temperature is None else f"Температура: {temperature:.0f}°C"
+            )
         self._system_comment.setText(system_comment(cpu))
 
     # ------------------------------------------------------------------ last reply
@@ -1281,10 +1351,45 @@ class DashboardPage(QWidget):
         self._last_reply_hint.setCursor(Qt.CursorShape.PointingHandCursor)
         self._last_reply_hint.hide()
         card.layout().addWidget(self._last_reply_hint)
+        self._last_reply_status = QLabel("")
+        self._last_reply_status.setObjectName("lastReplyStatus")
+        card.layout().addWidget(self._last_reply_status)
+        actions_row = QHBoxLayout()
+        actions_row.setSpacing(6)
+        open_button = QPushButton("Открыть в чате")
+        open_button.setObjectName("secondaryButton")
+        open_button.clicked.connect(self._on_open_chat)
+        copy_button = QPushButton("Копировать")
+        copy_button.setObjectName("secondaryButton")
+        copy_button.clicked.connect(self._copy_last_reply)
+        repeat_button = QPushButton("Повторить")
+        repeat_button.setObjectName("secondaryButton")
+        repeat_button.clicked.connect(self._repeat_last_reply)
+        actions_row.addWidget(open_button)
+        actions_row.addWidget(copy_button)
+        actions_row.addWidget(repeat_button)
+        actions_row.addStretch(1)
+        card.layout().addLayout(actions_row)
         card.layout().addStretch(1)
         logging.info("DashboardPage ctor: last reply card done.")
 
-    def set_last_reply(self, text: str, when: datetime | None = None) -> None:
+    def _copy_last_reply(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        text = self._last_reply_text.text().strip()
+        if text:
+            QApplication.clipboard().setText(text)
+
+    def _repeat_last_reply(self) -> None:
+        text = self._last_reply_raw.strip()
+        if text and self._on_send is not None:
+            self._on_send(text)
+
+    def set_last_reply(self, text: str, when: datetime | None = None, status: str = "") -> None:
+        self._last_reply_raw = str(text or "")
+        status_label = getattr(self, "_last_reply_status", None)
+        if status_label is not None:
+            status_label.setText(status)
         hint = getattr(self, "_last_reply_hint", None)
         if hint is not None:
             hint.setVisible(bool(str(text or "").strip()))

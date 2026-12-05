@@ -42,6 +42,7 @@ class IntroSplash(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setWindowTitle("Hellsaiz — запуск")
         self.setFixedSize(WIDTH, HEIGHT)
         self._icon = icon if icon is not None and not icon.isNull() else None
         self._version = version

@@ -99,7 +99,10 @@ def _window_handle(pid: int) -> int | None:
         if owner.value == pid and user32.IsWindowVisible(hwnd):
             length = user32.GetWindowTextLengthW(hwnd)
             if length > 0:
-                found.append(int(hwnd))
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buffer, length + 1)
+                if buffer.value.strip() == "Hellsaiz PC AI":
+                    found.append(int(hwnd))
         return True
 
     user32.EnumWindows(callback, 0)

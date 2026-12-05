@@ -137,7 +137,7 @@ def test_dashboard_hub_structure():
         "control_playback",
         "on_open_chat",
         "set_last_reply",
-        "system_snapshot",
+        "extended_snapshot",
     ):
         assert needle in source, needle
 
