@@ -1676,7 +1676,7 @@ def main() -> int:
         splash.set_stage("собираю страницы", 0.45)
 
     from hellsaiz_pc_ai.app.skills_page import SkillsPage
-    from hellsaiz_pc_ai.app.hud_components import EmptyState, PageFader
+    from hellsaiz_pc_ai.app.hud_components import PageFader
     from hellsaiz_pc_ai.app.dashboard_page import DashboardPage
 
     def send_command_from_dashboard(command: str) -> None:
@@ -2095,8 +2095,23 @@ def main() -> int:
         tts_voice_combo.blockSignals(False)
 
     refresh_tts_voices(tts_prefs.engine, tts_prefs.voice)
+    def _voices_section(title: str, caption: str = "") -> None:
+        heading = QLabel(title)
+        heading.setObjectName("sectionTitle")
+        voices_layout.addWidget(heading)
+        if caption:
+            note = QLabel(caption)
+            note.setObjectName("secondaryText")
+            note.setWordWrap(True)
+            voices_layout.addWidget(note)
+
+    _voices_section(
+        "Движок и голос",
+        "Выбери, чем говорить: Windows SAPI5, локальный Piper, Silero или Edge.",
+    )
     engine_form.addRow("Движок озвучки", tts_engine_combo)
     engine_form.addRow("Голос", tts_voice_combo)
+    voices_layout.addWidget(engine_box)
 
     def save_tts_prefs() -> None:
         prefs = tts_engines.VoicePrefs(
@@ -2111,25 +2126,47 @@ def main() -> int:
             engine=str(tts_engine_combo.currentData() or "sapi5"),
             voice=str(tts_voice_combo.currentData() or ""),
         )
+        tts_status.setText("Озвучиваю…")
+        test_voice_button.setEnabled(False)
+        stop_preview_button.setEnabled(True)
         try:
             used = tts_engines.preview(
                 "Привет. Это проверка голоса Hellsaiz.", prefs,
                 settings.workflows_path.parent / "voices",
             )
-            tts_status.setText(f"Проверено: {used}")
+            tts_status.setText(f"Готово: {used}")
         except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
             tts_status.setText(f"Голос не сработал: {exc}")
+        finally:
+            test_voice_button.setEnabled(True)
+            stop_preview_button.setEnabled(False)
 
     tts_engine_combo.currentIndexChanged.connect(
         lambda _index: refresh_tts_voices(str(tts_engine_combo.currentData() or "sapi5"))
     )
     tts_engine_combo.currentIndexChanged.connect(lambda _index: save_tts_prefs())
     tts_voice_combo.currentIndexChanged.connect(lambda _index: save_tts_prefs())
+    _voices_section("Проверка голоса", "Короткая фраза покажет, какой голос реально звучит.")
+    preview_row = QHBoxLayout()
     test_voice_button = QPushButton("Проверить голос")
     test_voice_button.setObjectName("secondaryButton")
+    stop_preview_button = QPushButton("Остановить")
+    stop_preview_button.setObjectName("ghostButton")
+    stop_preview_button.setEnabled(False)
+
+    def stop_voice_preview() -> None:
+        if tts_engines.stop_preview():
+            tts_status.setText("Остановлено")
+        else:
+            tts_status.setText("Этот движок не умеет останавливаться")
+        stop_preview_button.setEnabled(False)
+
+    stop_preview_button.clicked.connect(stop_voice_preview)
+    preview_row.addWidget(test_voice_button)
+    preview_row.addWidget(stop_preview_button)
+    preview_row.addStretch(1)
     test_voice_button.clicked.connect(test_tts_voice)
-    engine_form.addRow("", test_voice_button)
-    voices_layout.addWidget(engine_box)
+    voices_layout.addLayout(preview_row)
     voices_layout.addWidget(tts_status)
 
     voices_hint = QLabel(
@@ -2138,6 +2175,10 @@ def main() -> int:
     voices_hint.setWordWrap(True)
     voices_hint.setStyleSheet("color:#A6A29C; font-size:12px;")
     voices_layout.addWidget(voices_hint)
+    _voices_section(
+        "Русские голоса Piper",
+        "Локальные модели работают без интернета. Скачанная модель занимает 60–70 МБ.",
+    )
     recommended_voice_buttons: list[tuple[QPushButton, str]] = []
     recommended_voice_row = QHBoxLayout()
     for recommended_label, recommended_voice_id in (
@@ -2168,12 +2209,26 @@ def main() -> int:
 
     installed_voices_list = QListWidget()
     voices_layout.addWidget(installed_voices_list, 1)
-    voices_empty = EmptyState(
-        "Голосов пока нет",
-        "Выбери голос выше и нажми «Загрузить голос» — или скажи, каким я должен звучать.",
-        glyph="",
+    installed_voices_list.setObjectName("voiceLibraryList")
+    voices_empty = QFrame()
+    voices_empty.setObjectName("voicesEmpty")
+    empty_layout = QVBoxLayout(voices_empty)
+    empty_layout.setContentsMargins(16, 16, 16, 16)
+    empty_layout.setSpacing(6)
+    empty_title = QLabel("Голосов пока нет")
+    empty_title.setObjectName("sectionTitle")
+    empty_layout.addWidget(empty_title)
+    empty_text = QLabel(
+        "Выбери голос выше и нажми «Загрузить голос» — модель скачается локально "
+        "и заработает без интернета."
     )
-    voices_layout.addWidget(voices_empty, 1)
+    empty_text.setObjectName("secondaryText")
+    empty_text.setWordWrap(True)
+    empty_layout.addWidget(empty_text)
+    empty_download = QPushButton("Загрузить выбранный голос")
+    empty_download.setObjectName("primaryButton")
+    empty_layout.addWidget(empty_download, 0, Qt.AlignmentFlag.AlignLeft)
+    voices_layout.addWidget(voices_empty)
     voices_empty.hide()
     voice_actions = QHBoxLayout()
     use_voice_button = QPushButton("Использовать для помощника")
@@ -2199,14 +2254,30 @@ def main() -> int:
     system_voice_row.addWidget(refresh_system_voices_button)
     voices_layout.addLayout(system_voice_row)
 
+    _voices_section("Windows SAPI5", "Скорость и громкость системного голоса.")
     sapi_options_row = QHBoxLayout()
-    sapi_options_row.addWidget(QLabel("Скорость SAPI5"))
+    sapi_options_row.addWidget(QLabel("Скорость"))
     sapi_rate_combo = QComboBox()
     for rate in (100, 120, 140, 160, 175, 190, 210, 230, 250, 280):
         sapi_rate_combo.addItem(f"{rate}", rate)
     rate_index = sapi_rate_combo.findData(active_tts["rate"])
     if rate_index >= 0:
         sapi_rate_combo.setCurrentIndex(rate_index)
+    sapi_rate_slider = QSlider(Qt.Orientation.Horizontal)
+    sapi_rate_slider.setObjectName("voiceRateSlider")
+    sapi_rate_slider.setRange(100, 280)
+    sapi_rate_slider.setValue(int(active_tts["rate"]))
+    sapi_rate_slider.setFixedWidth(150)
+    sapi_rate_slider.valueChanged.connect(
+        lambda value: sapi_rate_combo.setCurrentIndex(
+            max(0, sapi_rate_combo.findData(min((100, 120, 140, 160, 175, 190, 210, 230, 250, 280),
+                                                key=lambda rate: abs(rate - value))))
+        )
+    )
+    sapi_rate_combo.currentIndexChanged.connect(
+        lambda _index: sapi_rate_slider.setValue(int(sapi_rate_combo.currentData() or 175))
+    )
+    sapi_options_row.addWidget(sapi_rate_slider)
     sapi_options_row.addWidget(sapi_rate_combo)
     sapi_options_row.addWidget(QLabel("Громкость"))
     sapi_volume_combo = QComboBox()
@@ -2215,6 +2286,21 @@ def main() -> int:
     volume_index = sapi_volume_combo.findData(round(active_tts["volume"] * 100))
     if volume_index >= 0:
         sapi_volume_combo.setCurrentIndex(volume_index)
+    sapi_volume_slider = QSlider(Qt.Orientation.Horizontal)
+    sapi_volume_slider.setObjectName("voiceVolumeSlider")
+    sapi_volume_slider.setRange(40, 100)
+    sapi_volume_slider.setValue(round(float(active_tts["volume"]) * 100))
+    sapi_volume_slider.setFixedWidth(130)
+    sapi_volume_slider.valueChanged.connect(
+        lambda value: sapi_volume_combo.setCurrentIndex(
+            max(0, sapi_volume_combo.findData(min((40, 50, 60, 70, 80, 90, 100),
+                                                key=lambda vol: abs(vol - value))))
+        )
+    )
+    sapi_volume_combo.currentIndexChanged.connect(
+        lambda _index: sapi_volume_slider.setValue(int(sapi_volume_combo.currentData() or 90))
+    )
+    sapi_options_row.addWidget(sapi_volume_slider)
     sapi_options_row.addWidget(sapi_volume_combo)
     save_sapi_options_button = QPushButton("Сохранить параметры SAPI5")
     sapi_options_row.addWidget(save_sapi_options_button)
@@ -2488,7 +2574,13 @@ def main() -> int:
     logging.info("Desktop startup: voices tab built; library refresh deferred.")
     if splash is not None:
         splash.set_stage("подключаю голоса", 0.62)
-    tabs.addTab(voices_page, "Голоса")
+    # The voices page is taller than most windows: put it in a scroll area so
+    # sections never clip into each other.
+    voices_scroll = QScrollArea()
+    voices_scroll.setWidgetResizable(True)
+    voices_scroll.setFrameShape(QFrame.Shape.NoFrame)
+    voices_scroll.setWidget(voices_page)
+    tabs.addTab(voices_scroll, "Голоса")
     refresh_system_voice_list()
     logging.info(
         "Desktop startup: voice library tab built; system voice refresh dispatched."

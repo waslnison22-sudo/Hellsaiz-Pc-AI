@@ -253,12 +253,33 @@ def make_speaker(prefs: VoicePrefs, models_dir: Path | None = None) -> Any:
     raise ValueError(f"Неизвестный движок озвучки: {prefs.engine}")
 
 
+_ACTIVE_SPEAKER: object | None = None
+
+
+def stop_preview() -> bool:
+    """Stop the current preview when the engine supports it."""
+    global _ACTIVE_SPEAKER
+    speaker = _ACTIVE_SPEAKER
+    _ACTIVE_SPEAKER = None
+    stop = getattr(speaker, "stop", None)
+    if callable(stop):
+        try:
+            stop()
+            return True
+        except Exception:  # noqa: BLE001 - stopping is best effort
+            return False
+    return False
+
+
 def preview(text: str, prefs: VoicePrefs, models_dir: Path | None = None) -> str:
     """Speak a short phrase; returns what was used or raises a clear error."""
+    global _ACTIVE_SPEAKER
     speaker = make_speaker(prefs, models_dir)
+    _ACTIVE_SPEAKER = speaker
     try:
         speaker.speak(text)
     finally:
+        _ACTIVE_SPEAKER = None
         stop = getattr(speaker, "stop", None)
         if callable(stop):
             try:

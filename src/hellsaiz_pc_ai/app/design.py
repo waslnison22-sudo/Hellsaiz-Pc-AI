@@ -453,6 +453,11 @@ QLabel#lastReplyHint {{
     font-size: {font_caption};
     font-weight: 700;
 }}
+QFrame#voicesEmpty {{
+    background: {surface_1};
+    border: 1px dashed {hairline_strong};
+    border-radius: {radius_md};
+}}
 QFrame#studioPanel {{
     background: {surface_1};
     border: 1px solid {hairline};
