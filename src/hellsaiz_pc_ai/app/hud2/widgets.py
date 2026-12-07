@@ -1,0 +1,465 @@
+"""HUD 3 building blocks.
+
+Small, composable widgets that every screen is assembled from: cards, rail and
+sidebar buttons, the command bar, chips, status pills and section headers. They
+share one look and one set of hover/press/focus transitions.
+"""
+
+from __future__ import annotations
+
+
+from PySide6.QtCore import QEvent, QPropertyAnimation, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
+from hellsaiz_pc_ai.app.hud2 import motion
+from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
+
+
+# --------------------------------------------------------------------------- labels
+def label(text: str, role: str = "body", parent: QWidget | None = None) -> QLabel:
+    widget = QLabel(text, parent)
+    widget.setObjectName(f"hud-{role}")
+    return widget
+
+
+class SectionHeader(QWidget):
+    """Title + optional one-line description, used at the top of a section."""
+
+    def __init__(self, title: str, subtitle: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        layout.addWidget(label(title, "section"))
+        if subtitle:
+            layout.addWidget(label(subtitle, "caption"))
+
+
+# --------------------------------------------------------------------------- surfaces
+class Card(QFrame):
+    """A quiet surface: one fill, one hairline, one radius, optional hover lift."""
+
+    clicked = Signal()
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        padding: int = 16,
+        spacing: int = 10,
+        interactive: bool = False,
+        radius: int | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudCard")
+        self._radius = radius if radius is not None else T.r_lg
+        self._interactive = interactive
+        self._hover = 0.0
+        self._hover_anim = None
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(padding, padding, padding, padding)
+        self.body.setSpacing(spacing)
+        if interactive:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+    # hover fades the surface toward surface_high instead of jumping
+    def _animate_hover(self, target: float) -> None:
+        if motion.reduce_motion():
+            self._hover = target
+            self.update()
+            return
+        animation = QPropertyAnimation(self, b"hoverLevel", self)
+        animation.setDuration(motion.FAST)
+        animation.setStartValue(self._hover)
+        animation.setEndValue(target)
+        animation.setEasingCurve(motion.EASE)
+        animation.start()
+        self._hover_anim = animation
+
+    def get_hover(self) -> float:  # for the animation property
+        return self._hover
+
+    def set_hover(self, value: float) -> None:
+        self._hover = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    hoverLevel = property(get_hover, set_hover)  # noqa: N815 - Qt property
+
+    def enterEvent(self, event: QEvent) -> None:  # noqa: N802
+        if self._interactive:
+            self._animate_hover(1.0)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        if self._interactive:
+            self._animate_hover(0.0)
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._interactive and event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, self._radius, self._radius)
+        base = QColor(T.surface)
+        high = QColor(T.surface_high)
+        blend = QColor(
+            int(base.red() + (high.red() - base.red()) * self._hover),
+            int(base.green() + (high.green() - base.green()) * self._hover),
+            int(base.blue() + (high.blue() - base.blue()) * self._hover),
+        )
+        painter.fillPath(path, blend)
+        pen = QPen(QColor(255, 255, 255, 22 if self._hover < 0.5 else 38), 1.0)
+        painter.setPen(pen)
+        painter.drawPath(path)
+        painter.end()
+
+
+class CardTitle(QWidget):
+    """Card header: optional icon, title, right-side accessory slot."""
+
+    def __init__(
+        self,
+        title: str,
+        icon_name: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(8)
+        if icon_name:
+            glyph = QLabel()
+            glyph.setPixmap(hud_icons.pixmap(icon_name, T.text_soft, 16))
+            glyph.setFixedSize(16, 16)
+            self.row.addWidget(glyph, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.row.addWidget(label(title, "cardTitle"))
+        self.row.addStretch(1)
+
+    def add(self, widget: QWidget) -> None:
+        self.row.addWidget(widget, 0, Qt.AlignmentFlag.AlignRight)
+
+
+# --------------------------------------------------------------------------- navigation
+class RailButton(QToolButton):
+    """Icon-only rail button with a rounded active plate and an accent bar."""
+
+    def __init__(self, icon_name: str, tooltip: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudRailButton")
+        self.icon_name = icon_name
+        self.setToolTip(tooltip)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(44, 44)
+        self.setIconSize(QSize(20, 20))
+        self._refresh_icon()
+
+    def set_active(self, active: bool) -> None:
+        self.setChecked(active)
+        self._refresh_icon()
+
+    def _refresh_icon(self) -> None:
+        colour = T.accent if self.isChecked() else T.text_soft
+        self.setIcon(hud_icons.icon(self.icon_name, colour, 20))
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(4, 4, -4, -4)
+        path = QPainterPath()
+        path.addRoundedRect(rect, T.r_md, T.r_md)
+        if self.isChecked():
+            painter.fillPath(path, QColor(T.accent_soft))
+            painter.fillRect(QRectF(0, 14, 3, 16), QColor(T.accent))
+            pen = QPen(QColor(T.accent), 1.0)
+            painter.setPen(pen)
+            painter.drawPath(path)
+        elif self.underMouse():
+            painter.fillPath(path, QColor(T.surface_high))
+        super().paintEvent(event)
+
+
+class SidebarItem(QPushButton):
+    """Left-aligned row with icon, text and optional badge."""
+
+    def __init__(
+        self,
+        text: str,
+        icon_name: str = "",
+        parent: QWidget | None = None,
+        badge: str = "",
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudSidebarItem")
+        self.setText(text)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(34)
+        if icon_name:
+            self.setIcon(hud_icons.icon(icon_name, T.text_soft, 16))
+            self.setIconSize(QSize(16, 16))
+        self._badge = badge
+
+    def set_badge(self, badge: str) -> None:
+        self._badge = badge
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0, 1, 0, -1)
+        path = QPainterPath()
+        path.addRoundedRect(rect, T.r_sm, T.r_sm)
+        if self.isChecked():
+            painter.fillPath(path, QColor(T.surface_high))
+            painter.fillRect(QRectF(0, 9, 3, 16), QColor(T.accent))
+        elif self.underMouse():
+            painter.fillPath(path, QColor(T.surface))
+        painter.end()
+        super().paintEvent(event)
+        if self._badge:
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            badge_rect = QRectF(self.width() - 34, 9, 22, 16)
+            path = QPainterPath()
+            path.addRoundedRect(badge_rect, 8, 8)
+            painter.fillPath(path, QColor(T.surface_hover))
+            painter.setPen(QColor(T.text_soft))
+            font = painter.font()
+            font.setPixelSize(9)
+            painter.setFont(font)
+            painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, self._badge)
+            painter.end()
+
+
+class IconButton(QToolButton):
+    """Small square icon button used in headers and rows."""
+
+    def __init__(
+        self,
+        icon_name: str,
+        tooltip: str = "",
+        colour: str = T.text_soft,
+        size: int = 30,
+        icon_size: int = 16,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudIconButton")
+        self.setToolTip(tooltip)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(size, size)
+        self.setIconSize(QSize(icon_size, icon_size))
+        self.setIcon(hud_icons.icon(icon_name, colour, icon_size))
+
+
+class PrimaryButton(QPushButton):
+    def __init__(self, text: str, icon_name: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("hudPrimaryButton")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(32)
+        if icon_name:
+            self.setIcon(hud_icons.icon(icon_name, T.on_accent, 16))
+            self.setIconSize(QSize(16, 16))
+
+
+class GhostButton(QPushButton):
+    def __init__(self, text: str, icon_name: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("hudGhostButton")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(30)
+        if icon_name:
+            self.setIcon(hud_icons.icon(icon_name, T.text_soft, 15))
+            self.setIconSize(QSize(15, 15))
+
+
+# --------------------------------------------------------------------------- command bar
+class CommandBar(QFrame):
+    """The one place to type: rounded field, hint, send and voice actions."""
+
+    submitted = Signal(str)
+    voice_clicked = Signal()
+
+    def __init__(self, placeholder: str = "Спроси Hellsaiz…", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudCommandBar")
+        self.setFixedHeight(56)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 8, 10, 8)
+        row.setSpacing(8)
+
+        self.input = QLineEdit()
+        self.input.setObjectName("hudCommandInput")
+        self.input.setPlaceholderText(placeholder)
+        self.input.returnPressed.connect(self._submit)
+        self.input.installEventFilter(self)
+        row.addWidget(self.input, 1)
+
+        self.hint = QLabel("Ctrl K")
+        self.hint.setObjectName("hudKeyHint")
+        row.addWidget(self.hint, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self.voice = IconButton("mic", "Голосовой ввод", T.text_soft, 34, 17)
+        self.voice.clicked.connect(self.voice_clicked.emit)
+        row.addWidget(self.voice)
+
+        self.send = IconButton("send", "Отправить", T.on_accent, 34, 16)
+        self.send.setStyleSheet(
+            f"QToolButton#hudIconButton {{ background: {T.accent}; border-radius: 9px; }}"
+            f"QToolButton#hudIconButton:hover {{ background: #A9E1FF; }}"
+        )
+        self.send.clicked.connect(self._submit)
+        row.addWidget(self.send)
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        if watched is self.input and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Escape:
+                self.input.clear()
+                return True
+        return super().eventFilter(watched, event)
+
+    def _submit(self) -> None:
+        text = self.input.text().strip()
+        if text:
+            self.input.clear()
+            self.submitted.emit(text)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, T.r_xl, T.r_xl)
+        painter.fillPath(path, QColor(T.surface))
+        focused = self.input.hasFocus()
+        pen = QPen(QColor(T.accent_line if focused else "rgba(255,255,255,26)"), 1.0)
+        painter.setPen(pen)
+        painter.drawPath(path)
+        painter.end()
+
+
+# --------------------------------------------------------------------------- small bits
+def chip(text: str, parent: QWidget | None = None) -> QPushButton:
+    button = QPushButton(text, parent)
+    button.setObjectName("hudChip")
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setFixedHeight(26)
+    return button
+
+
+class StatusDot(QWidget):
+    """Tiny state dot with a soft halo."""
+
+    def __init__(self, colour: str = T.ok, size: int = 8, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._colour = QColor(colour)
+        self.setFixedSize(size + 6, size + 6)
+
+    def set_colour(self, colour: str) -> None:
+        self._colour = QColor(colour)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        halo = QColor(self._colour)
+        halo.setAlpha(50)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        painter.drawEllipse(QRectF(self.rect()))
+        painter.setBrush(self._colour)
+        inner = QRectF(self.rect()).adjusted(5, 5, -5, -5)
+        painter.drawEllipse(inner)
+        painter.end()
+
+
+class MetricBar(QWidget):
+    """Thin progress line with a label and value, used by the system card."""
+
+    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._name = name
+        self._value: float | None = None
+        self._colour = QColor(T.accent)
+        self.setFixedHeight(22)
+
+    def set_value(self, value: float | None) -> None:
+        self._value = value
+        if value is None:
+            self._colour = QColor(T.text_muted)
+        elif value >= 90:
+            self._colour = QColor(T.danger)
+        elif value >= 75:
+            self._colour = QColor(T.warn)
+        else:
+            self._colour = QColor(T.accent)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        font = painter.font()
+        font.setPixelSize(11)
+        painter.setFont(font)
+        painter.setPen(QColor(T.text_muted))
+        painter.drawText(QRectF(0, 0, 42, self.height()), Qt.AlignmentFlag.AlignVCenter, self._name)
+        track = QRectF(46, self.height() / 2 - 1.5, self.width() - 100, 3)
+        track_path = QPainterPath()
+        track_path.addRoundedRect(track, 1.5, 1.5)
+        painter.fillPath(track_path, QColor(T.surface_high))
+        if self._value is not None:
+            filled = QRectF(track.left(), track.top(), max(3.0, track.width() * self._value / 100), track.height())
+            fill_path = QPainterPath()
+            fill_path.addRoundedRect(filled, 1.5, 1.5)
+            painter.fillPath(fill_path, self._colour)
+            painter.setPen(QColor(T.text_soft))
+            painter.drawText(
+                QRectF(self.width() - 52, 0, 52, self.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                f"{int(round(self._value))}%",
+            )
+        else:
+            painter.setPen(QColor(T.text_muted))
+            painter.drawText(
+                QRectF(self.width() - 76, 0, 76, self.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                "Недоступно",
+            )
+        painter.end()
+
+
+def spacer(height: int = 0) -> QWidget:
+    widget = QWidget()
+    widget.setFixedHeight(height) if height else widget.setSizePolicy(
+        QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding
+    )
+    return widget
+
+
+def hline() -> QFrame:
+    line = QFrame()
+    line.setObjectName("hudHairline")
+    line.setFixedHeight(1)
+    return line

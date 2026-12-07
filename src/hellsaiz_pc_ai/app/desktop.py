@@ -420,9 +420,10 @@ def main() -> int:
 
     # HUD 2.1 intro: design theme first, then an animated splash with real stages.
     from hellsaiz_pc_ai.app import design
+    from hellsaiz_pc_ai.app.hud2 import style as hud_style
 
     design.set_active_theme(design.load_theme(settings.workflows_path.parent))
-    design.apply(app)
+    app.setStyleSheet(hud_style.stylesheet())
 
     splash = None
     splash_shown_at = 0.0
@@ -4619,26 +4620,62 @@ def main() -> int:
     clock_timer.timeout.connect(refresh_clock)
     clock_timer.start(30000)
 
+    shell_layout.setContentsMargins(0, 0, 0, 0)
+    shell_layout.setSpacing(0)
     shell_layout.addWidget(window_title_bar)
-    shell_layout.addWidget(top_bar)
 
-    content_frame = QFrame()
-    content_frame.setObjectName("contentFrame")
-    content_layout = QVBoxLayout(content_frame)
-    content_layout.setContentsMargins(4, 4, 4, 4)
-    content_layout.addWidget(page_stack)
+    from hellsaiz_pc_ai.app.hud2 import HudShell, PageSpec
 
-    shell_layout.addWidget(content_frame, 1)
+    hud_shell = HudShell()
+    hud_shell.setObjectName("hudShell")
+    shell_layout.addWidget(hud_shell, 1)
+
+    PAGE_ICONS = {
+        "Главная": ("home", "Центр управления"),
+        "Чат": ("chat", "Диалог с ассистентом"),
+        "Сценарии": ("workflow", "Автоматизации и триггеры"),
+        "Голоса": ("voices", "Речь, дикция и озвучка"),
+        "Настройки": ("settings", "Параметры приложения"),
+        "Навыки": ("spark", "Что умеет Hellsaiz"),
+    }
+
+    def _page_key(title: str) -> str:
+        return {
+            "Главная": "home",
+            "Чат": "chat",
+            "Сценарии": "scenarios",
+            "Голоса": "voices",
+            "Настройки": "settings",
+            "Навыки": "skills",
+        }.get(title, title.casefold())
+
+    # collect first: adding a widget to the shell removes it from page_stack and
+    # shifts its indices, so the mapping must be frozen up front
+    page_widgets = [page_stack.widget(index) for index in range(page_stack.count())]
+    for page_title, page_widget in zip(page_titles, page_widgets):
+        if page_widget is None:
+            continue
+        icon_name, subtitle = PAGE_ICONS.get(page_title, ("home", ""))
+        hud_shell.add_page(
+            PageSpec(
+                _page_key(page_title),
+                page_title,
+                icon_name,
+                page_widget,
+                subtitle,
+                in_rail=page_title != "Навыки",
+            )
+        )
+    top_bar.setVisible(False)
 
     root_layout.addWidget(wallpaper_layer)
     root_layout.addWidget(shell)
     root_layout.setCurrentIndex(1)
 
     def show_page(name: str) -> None:
-        index = title_to_index.get(name)
-        if index is None:
+        if name not in title_to_index:
             return
-        page_stack.setCurrentIndex(index)
+        hud_shell.select(_page_key(name))
         pill = pill_buttons.get(name)
         if pill is not None:
             pill.setChecked(True)
@@ -4713,6 +4750,16 @@ def main() -> int:
         command_palette.move(center.x() - command_palette.width() // 2, center.y() - command_palette.height() // 3)
         command_palette.show()
         command_palette.input.setFocus()
+
+    hud_shell.set_callbacks(profile=open_profile_menu, palette=open_command_palette)
+    hud_shell.set_state("Готов", "#6EE7B7")
+    try:
+        provider_name = str((provider_settings or {}).get("provider") or "").strip()
+    except NameError:
+        provider_name = ""
+    hud_shell.set_model(
+        "локальный режим" if not provider_name else f"провайдер: {provider_name}"
+    )
 
     from hellsaiz_pc_ai.app.agent_panel import AgentPanel
 
@@ -4823,10 +4870,12 @@ def main() -> int:
     window_sheet = _design.apply(app)
 
     def switch_theme(name: str) -> None:
+        from hellsaiz_pc_ai.app.hud2 import style as hud_style
+
         if not _design.save_theme(name, settings.workflows_path.parent):
             return
         _design.set_active_theme(name)
-        _design.apply(app)
+        app.setStyleSheet(hud_style.stylesheet())
         try:
             wallpaper_layer.setVisible(name != "ivory")
         except NameError:
