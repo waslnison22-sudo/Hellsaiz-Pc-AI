@@ -70,13 +70,16 @@ QWidget#hudStatusBar {{
     background: {chrome};
     border-top: 1px solid {hairline};
 }}
-QLabel#hudBrandMark {{
+QPushButton#hudBrandMark {{
     background: {accent};
     color: {on_accent};
+    border: 0;
     border-radius: {r_md};
     font-size: 17px;
     font-weight: 800;
+    padding: 0;
 }}
+QPushButton#hudBrandMark:hover {{ background: #A9E1FF; }}
 QLabel#hudPageTitle {{
     color: {text};
     font-size: {fs_title};

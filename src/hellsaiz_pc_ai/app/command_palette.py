@@ -1,8 +1,8 @@
-"""Command palette (Ctrl+K): keyboard-first launcher for pages and commands.
+"""Command palette (Ctrl+K): keyboard-first launcher.
 
-Raycast-style: one input, fuzzy filtering over titles and keywords, arrow keys to
-move, Enter to run, Esc to close. The palette owns no business logic — actions are
-plain callables provided by the app.
+Raycast-style surface in the HUD 3 language: one rounded window, a search field
+with a key hint, two-line result rows with icons, and a quiet footer with the
+shortcuts. Actions are plain callables provided by the application.
 """
 
 from __future__ import annotations
@@ -10,53 +10,26 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QDialog,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QStyledItemDelegate,
     QVBoxLayout,
 )
 
-PALETTE_STYLE = """
-QDialog#commandPalette {
-    background: #101113;
-    border: 1px solid rgba(255, 255, 255, 26);
-    border-radius: 16px;
-}
-QLineEdit#paletteInput {
-    background: #16171C;
-    color: #F7F8F8;
-    border: 1px solid rgba(255, 255, 255, 24);
-    border-radius: 12px;
-    padding: 10px 14px;
-    font-size: 15px;
-}
-QLineEdit#paletteInput:focus {
-    border: 1px solid #E8C29E;
-}
-QListWidget#paletteList {
-    background: transparent;
-    color: #F7F8F8;
-    border: 0;
-    font-size: 13px;
-    outline: 0;
-}
-QListWidget#paletteList::item {
-    padding: 8px 10px;
-    border-radius: 10px;
-}
-QListWidget#paletteList::item:selected {
-    background: #26272E;
-    color: #F7F8F8;
-}
-QLabel#paletteHint {
-    color: #9CA3AF;
-    font-size: 11px;
-}
-"""
+from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
+from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
+
+WIDTH = 620
+HEIGHT = 460
+RADIUS = 16
+ROW_HEIGHT = 44
 
 
 @dataclass(frozen=True)
@@ -66,10 +39,32 @@ class PaletteAction:
     subtitle: str = ""
     keywords: str = ""
     run: Callable[[], None] | None = field(default=None, compare=False)
+    icon_name: str = ""
 
     @property
     def haystack(self) -> str:
         return f"{self.title} {self.subtitle} {self.keywords}".casefold()
+
+    @property
+    def icon(self) -> str:
+        if self.icon_name:
+            return self.icon_name
+        key = self.action_id.lower()
+        for marker, name in (
+            ("chat", "chat"),
+            ("scenarios", "workflow"),
+            ("voices", "voices"),
+            ("settings", "settings"),
+            ("home", "home"),
+            ("screen", "expand"),
+            ("mini", "spark"),
+            ("agent", "agent"),
+            ("theme", "theme"),
+            ("clear", "trash"),
+        ):
+            if marker in key:
+                return name
+        return "command"
 
 
 def filter_actions(actions: list[PaletteAction], query: str) -> list[PaletteAction]:
@@ -80,7 +75,6 @@ def filter_actions(actions: list[PaletteAction], query: str) -> list[PaletteActi
     matched = [action for action in actions if all(token in action.haystack for token in tokens)]
     if matched:
         return matched
-    # fallback: prefix/subsequence of the title
     loose: list[PaletteAction] = []
     for action in actions:
         title = action.title.casefold()
@@ -95,6 +89,50 @@ def filter_actions(actions: list[PaletteAction], query: str) -> list[PaletteActi
     return loose
 
 
+class _RowDelegate(QStyledItemDelegate):
+    """Two-line row: icon plate, title, subtitle, accent bar when selected."""
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802 - Qt naming
+        return QSize(option.rect.width(), ROW_HEIGHT)
+
+    def paint(self, painter: QPainter, option, index) -> None:  # noqa: N802
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRect(option.rect)
+        row = rect.adjusted(6, 2, -6, -2)
+        selected = bool(option.state & option.state.__class__.State_Selected)
+        if option.state & option.state.__class__.State_MouseOver or selected:
+            path = QPainterPath()
+            path.addRoundedRect(row, 10, 10)
+            painter.fillPath(path, QColor(T.surface_high))
+            if selected:
+                painter.fillRect(QRect(row.left(), row.top() + 10, 3, row.height() - 20), QColor(T.accent))
+        icon_name = index.data(Qt.ItemDataRole.UserRole + 2) or "command"
+        pixmap = hud_icons.pixmap(str(icon_name), T.accent if selected else T.text_soft, 18)
+        painter.drawPixmap(row.left() + 12, row.center().y() - 9, pixmap)
+
+        font = QFont()
+        font.setPixelSize(13)
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        painter.setPen(QColor(T.text if selected else T.text_soft))
+        title_rect = QRect(row.left() + 42, row.top() + 6, row.width() - 240, 18)
+        painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, str(index.data(Qt.ItemDataRole.DisplayRole)))
+
+        subtitle = str(index.data(Qt.ItemDataRole.UserRole + 1) or "")
+        if subtitle:
+            font.setPixelSize(11)
+            font.setWeight(QFont.Weight.Normal)
+            painter.setFont(font)
+            painter.setPen(QColor(T.text_muted))
+            painter.drawText(
+                QRect(row.left() + 42, row.top() + 23, row.width() - 240, 16),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                subtitle,
+            )
+        painter.restore()
+
+
 class CommandPalette(QDialog):
     """Frameless launcher window."""
 
@@ -103,35 +141,48 @@ class CommandPalette(QDialog):
         self.setObjectName("commandPalette")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setModal(True)
-        self.resize(560, 420)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFixedSize(WIDTH, HEIGHT)
         self._actions: list[PaletteAction] = []
-        from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
-
-        self._apply_rounding = lambda: apply_rounded_corners(self, 16)
-        self._apply_rounding()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(16, 14, 16, 12)
+        layout.setSpacing(10)
 
+        search_row = QHBoxLayout()
+        search_row.setSpacing(8)
+        self.search_icon = QLabel()
+        self.search_icon.setPixmap(hud_icons.pixmap("search", T.text_muted, 16))
+        self.search_icon.setFixedSize(16, 16)
+        search_row.addWidget(self.search_icon)
         self.input = QLineEdit()
         self.input.setObjectName("paletteInput")
-        self.input.setPlaceholderText("Куда идём или что сделать?  ↑↓ — выбор, Enter — открыть")
+        self.input.setPlaceholderText("Куда идём или что сделать?")
+        self.input.setFixedHeight(30)
         self.input.textChanged.connect(self._refilter)
-        layout.addWidget(self.input)
+        search_row.addWidget(self.input, 1)
+        esc = QLabel("Esc")
+        esc.setObjectName("hudKeyHint")
+        search_row.addWidget(esc)
+        layout.addLayout(search_row)
 
         self.list = QListWidget()
         self.list.setObjectName("paletteList")
+        self.list.setFrameShape(QListWidget.Shape.NoFrame)
+        self.list.setItemDelegate(_RowDelegate(self.list))
         self.list.itemActivated.connect(lambda _item: self.run_current())
+        self.list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         layout.addWidget(self.list, 1)
 
-        hint = QLabel("Esc — закрыть · Enter — выполнить · Ctrl+K — палитра")
-        hint.setObjectName("paletteHint")
-        layout.addWidget(hint)
-
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().resizeEvent(event)
-        self._apply_rounding()
+        footer = QHBoxLayout()
+        footer.setSpacing(10)
+        for hint in ("↑↓ — выбор", "Enter — открыть", "Ctrl+K — палитра"):
+            text = QLabel(hint)
+            text.setObjectName("paletteHint")
+            footer.addWidget(text)
+        footer.addStretch(1)
+        layout.addLayout(footer)
 
     # -- data -----------------------------------------------------------------
     def set_actions(self, actions: list[PaletteAction]) -> None:
@@ -143,8 +194,8 @@ class CommandPalette(QDialog):
         for action in filter_actions(self._actions, query):
             item = QListWidgetItem(action.title)
             item.setData(Qt.ItemDataRole.UserRole, action.action_id)
-            if action.subtitle:
-                item.setToolTip(action.subtitle)
+            item.setData(Qt.ItemDataRole.UserRole + 1, action.subtitle)
+            item.setData(Qt.ItemDataRole.UserRole + 2, action.icon)
             self.list.addItem(item)
         if self.list.count():
             self.list.setCurrentRow(0)
@@ -165,10 +216,7 @@ class CommandPalette(QDialog):
         if action is None or action.run is None:
             return
         self.accept()
-        try:
-            action.run()
-        finally:
-            pass
+        action.run()
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt naming
         key = event.key()
@@ -185,3 +233,18 @@ class CommandPalette(QDialog):
             self.reject()
             return
         super().keyPressEvent(event)
+
+    # -- painting -------------------------------------------------------------
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(rect, RADIUS, RADIUS)
+        painter.fillPath(path, QColor(T.chrome))
+        painter.setPen(QPen(QColor(255, 255, 255, 34), 1.0))
+        painter.drawPath(path)
+        painter.end()

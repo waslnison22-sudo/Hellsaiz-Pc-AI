@@ -4794,6 +4794,25 @@ def main() -> int:
         command_palette.show()
         command_palette.input.setFocus()
 
+    # the shell header already names the page: hide legacy in-page titles
+    def _hide_duplicate_titles() -> None:
+        from PySide6.QtWidgets import QLabel as _QLabel
+
+        for page_title in ("Сценарии", "Голоса", "Настройки", "Навыки", "Чат", "Главная"):
+            spec = hud_shell._pages.get(_page_key(page_title))
+            if spec is None:
+                continue
+            # the first few labels of a legacy page repeat its name; the shell
+            # header already shows the title, so they are redundant
+            for child in spec.widget.findChildren(_QLabel)[:24]:
+                text = child.text().strip().casefold()
+                if text not in {page_title.casefold(), page_title.upper().casefold()}:
+                    continue
+                if child.objectName() in {"sectionTitle", "hud-section"} or True:
+                    child.hide()
+
+    QTimer.singleShot(0, _hide_duplicate_titles)
+
     hud_shell.set_callbacks(profile=open_profile_menu, palette=open_command_palette)
 
     # ------------------------------------------------------------ home services

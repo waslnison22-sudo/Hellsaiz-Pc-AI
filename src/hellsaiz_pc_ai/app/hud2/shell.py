@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -76,13 +77,14 @@ class HudShell(QWidget):
         rail_layout = QVBoxLayout(self.rail)
         rail_layout.setContentsMargins(8, 10, 8, 10)
         rail_layout.setSpacing(6)
-        self.brand = QLabel("H")
+        self.brand = QPushButton("H")
         self.brand.setObjectName("hudBrandMark")
-        self.brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.brand.setFixedSize(36, 36)
-        self.brand.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.brand.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.brand.mousePressEvent = lambda _e: self._profile_callback and self._profile_callback()
+        self.brand.setFixedSize(36, 36)
+        self.brand.setToolTip("Профиль и настройки")
+        self.brand.clicked.connect(
+            lambda: self._profile_callback and self._profile_callback()
+        )
         rail_layout.addWidget(self.brand, 0, Qt.AlignmentFlag.AlignHCenter)
         rail_layout.addSpacing(10)
         self._rail_buttons: dict[str, RailButton] = {}

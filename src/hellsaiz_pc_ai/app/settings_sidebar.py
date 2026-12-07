@@ -31,6 +31,7 @@ class SettingsSidebar(QWidget):
         self._list.setFixedWidth(196)
         self._list.setFrameShape(QListWidget.Shape.NoFrame)
         self._list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout.addWidget(self._list, 0)
 
         self._stack = QStackedWidget()
