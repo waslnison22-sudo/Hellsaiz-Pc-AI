@@ -913,7 +913,10 @@ def main() -> int:
 
     def send_to_main_chat(text: str) -> None:
         show_chat_message("assistant", text)
-        page_stack.setCurrentIndex(2)
+        try:
+            show_page("Чат")
+        except NameError:
+            pass
 
     mini_ai_window = create_mini_ai(
         window,
@@ -1030,6 +1033,18 @@ def main() -> int:
         transcript.add_message(
             role, message, now.strftime("%H:%M"), now.strftime("%d.%m.%Y")
         )
+        if role == "assistant":
+            try:
+                hud_home.set_last_reply(
+                    message, now.strftime("%H:%M"), "готово"
+                )
+            except NameError:
+                pass
+        elif role == "error":
+            try:
+                hud_home.set_last_reply(message, now.strftime("%H:%M"), "ошибка")
+            except NameError:
+                pass
 
     def clear_chat() -> None:
         if not transcript.message_count():
@@ -4625,7 +4640,9 @@ def main() -> int:
     shell_layout.addWidget(window_title_bar)
 
     from hellsaiz_pc_ai.app.hud2 import HudShell, PageSpec
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage as HudHomePage
 
+    hud_home = HudHomePage()
     hud_shell = HudShell()
     hud_shell.setObjectName("hudShell")
     shell_layout.addWidget(hud_shell, 1)
@@ -4652,7 +4669,9 @@ def main() -> int:
     # collect first: adding a widget to the shell removes it from page_stack and
     # shifts its indices, so the mapping must be frozen up front
     page_widgets = [page_stack.widget(index) for index in range(page_stack.count())]
-    for page_title, page_widget in zip(page_titles, page_widgets):
+    for page_title, page_widget in zip(page_titles, page_widgets, strict=False):
+        if page_title == "Главная":
+            page_widget = hud_home
         if page_widget is None:
             continue
         icon_name, subtitle = PAGE_ICONS.get(page_title, ("home", ""))
@@ -4752,6 +4771,95 @@ def main() -> int:
         command_palette.input.setFocus()
 
     hud_shell.set_callbacks(profile=open_profile_menu, palette=open_command_palette)
+
+    # ------------------------------------------------------------ home services
+    def hud_home_open(page_name: str) -> None:
+        try:
+            show_page(page_name)
+        except NameError:
+            return
+
+    def hud_home_ask(text: str) -> None:
+        try:
+            hud_home_open("Чат")
+            input_box.setText(text)
+            send()
+        except NameError:
+            return
+
+    hud_home.set_callbacks(on_send=hud_home_ask, on_open_page=hud_home_open)
+
+    try:
+        from hellsaiz_pc_ai.app.dashboard_page import WeatherWorker
+
+        hud_weather_worker = WeatherWorker("Ставрополь")
+        hud_weather_worker.setObjectName("hud_weather_worker")
+
+        def hud_weather_done(report) -> None:
+            try:
+                hud_home.weather_temp.setText(f"{report.temperature:.0f}°")
+                hud_home.weather_condition.setText(str(report.condition).capitalize())
+                hud_home.weather_details.setText(
+                    f"ощущается как {report.feels_like:.0f}° · ветер {report.wind_kmh:.0f} км/ч"
+                )
+                hud_home.weather_updated.setText(
+                    f"обновлено {report.updated_at.strftime('%H:%M')}"
+                )
+            except Exception:  # noqa: BLE001 - weather is decorative
+                logging.debug("hud weather update failed", exc_info=True)
+
+        hud_weather_worker.completed.connect(hud_weather_done)
+        hud_weather_worker.start()
+
+        def hud_weather_refresh() -> None:
+            try:
+                hud_weather_worker.start() if not hud_weather_worker.isRunning() else None
+            except RuntimeError:
+                pass
+
+        hud_home.weather_refresh = hud_weather_refresh
+    except Exception:  # noqa: BLE001 - offline is fine
+        logging.debug("hud weather worker failed", exc_info=True)
+
+    def hud_media_refresh() -> None:
+        try:
+            from hellsaiz_pc_ai.app.yandex_music import media_session
+            from hellsaiz_pc_ai.app.hud2.icons import icon as hud_icon
+
+            session = media_session()
+        except Exception:  # noqa: BLE001
+            return
+        if session is None or not getattr(session, "has_track", False):
+            hud_home.music_state.setText("не запущена")
+            hud_home.track_title.setText("Плеер не запущен")
+            hud_home.track_artist.setText("Открой Яндекс Музыку")
+            return
+        hud_home.music_state.setText(session.status or "—")
+        hud_home.track_title.setText(session.display_line())
+        hud_home.track_artist.setText(session.clean_artist() or session.app)
+        hud_home.play_button.setIcon(
+            hud_icon("pause" if session.status == "играет" else "play", "#EDEFF3", 14)
+        )
+
+    hud_media_timer = QTimer(window)
+    hud_media_timer.setInterval(2500)
+    hud_media_timer.timeout.connect(hud_media_refresh)
+    hud_media_timer.start()
+    QTimer.singleShot(500, hud_media_refresh)
+
+    def hud_media_command(action: str) -> None:
+        try:
+            from hellsaiz_pc_ai.app.yandex_music import control_playback
+
+            control_playback(action)
+        except Exception:  # noqa: BLE001
+            logging.debug("hud media command failed", exc_info=True)
+        QTimer.singleShot(350, hud_media_refresh)
+
+    hud_home.back_button.clicked.connect(lambda: hud_media_command("back"))
+    hud_home.play_button.clicked.connect(lambda: hud_media_command("toggle"))
+    hud_home.next_button.clicked.connect(lambda: hud_media_command("next"))
+
     hud_shell.set_state("Готов", "#6EE7B7")
     try:
         provider_name = str((provider_settings or {}).get("provider") or "").strip()
