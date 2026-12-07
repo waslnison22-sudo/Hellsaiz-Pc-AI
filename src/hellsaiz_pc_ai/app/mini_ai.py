@@ -144,18 +144,11 @@ class MiniAiWindow(QWidget):
         self.scroll.setWidget(feed_host)
         layout.addWidget(self.scroll, 1)
 
-        self.empty_hint = label(
-            "Спроси что угодно — окно поверх всех, не отрываясь от работы.",
-            "caption",
-        )
-        self.empty_hint.setWordWrap(True)
-        layout.addWidget(self.empty_hint)
-
-        # welcome block, Jarvis-style, visible until the first message
+        # welcome block lives inside the feed and is centred there
         self.welcome = QWidget()
         welcome_layout = QVBoxLayout(self.welcome)
-        welcome_layout.setContentsMargins(0, 0, 0, 0)
-        welcome_layout.setSpacing(4)
+        welcome_layout.setContentsMargins(0, 18, 0, 18)
+        welcome_layout.setSpacing(6)
         greeting = QLabel("Готов к быстрому чату?")
         greeting.setObjectName("miniGreeting")
         greeting.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -164,27 +157,21 @@ class MiniAiWindow(QWidget):
         greeting_hint.setObjectName("miniGreetingHint")
         greeting_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         welcome_layout.addWidget(greeting_hint)
-        layout.insertWidget(3, self.welcome)
-
-        # ---------------------------------------------------------------- suggestions
-        self.suggestions = QWidget()
-        suggestions_layout = QVBoxLayout(self.suggestions)
-        suggestions_layout.setContentsMargins(0, 0, 0, 0)
-        suggestions_layout.setSpacing(6)
-        self.chips: list[QPushButton] = []
+        welcome_layout.addSpacing(8)
+        self.chips = []
         for text, _command in SUGGESTIONS:
             chip = QPushButton(text)
             chip.setObjectName("hudSuggestion")
-            chip.setFixedHeight(36)
+            chip.setFixedHeight(40)
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             chip.clicked.connect(
                 lambda _checked=False, value=text: self._use_suggestion(value)
             )
-            suggestions_layout.addWidget(chip)
+            welcome_layout.addWidget(chip)
             self.chips.append(chip)
-        layout.addWidget(self.suggestions)
+        self.feed_layout.addWidget(self.welcome)
+        self.feed_layout.addStretch(1)
 
-        # ---------------------------------------------------------------- composer
         composer = QFrame()
         composer.setObjectName("miniComposer")
         composer.setFixedHeight(52)
@@ -262,9 +249,7 @@ class MiniAiWindow(QWidget):
             row.addStretch(1)
         self.feed_layout.insertWidget(self.feed_layout.count() - 1, holder)
         self._bubbles.append(holder)
-        self.empty_hint.setVisible(False)
         self.welcome.setVisible(False)
-        self.suggestions.setVisible(False)
         QTimer.singleShot(
             30,
             lambda: self.scroll.verticalScrollBar().setValue(
@@ -278,9 +263,7 @@ class MiniAiWindow(QWidget):
             widget.deleteLater()
         self._bubbles.clear()
         self._last_answer = ""
-        self.empty_hint.setVisible(True)
         self.welcome.setVisible(True)
-        self.suggestions.setVisible(True)
 
     def _use_suggestion(self, text: str) -> None:
         self.input.setText(text)
