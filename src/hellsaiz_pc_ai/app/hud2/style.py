@@ -193,6 +193,14 @@ QFrame#profilePanel, QFrame#capabilitiesPanel, QFrame#errorNotice, QFrame#chatTo
     border-radius: {r_lg};
 }}
 QFrame#hudCommandBar {{ background: transparent; }}
+QFrame#hudComposer {{
+    background: {surface};
+    border: 1px solid {hairline};
+    border-radius: {r_lg};
+}}
+QFrame#hudComposer:focus-within {{ border-color: {accent_line}; }}
+QTextEdit#chatComposer {{ background: transparent; border: 0; padding: 6px 8px; }}
+
 QLineEdit#hudCommandInput {{
     background: transparent;
     border: 0;

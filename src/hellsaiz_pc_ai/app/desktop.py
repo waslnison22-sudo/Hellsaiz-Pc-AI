@@ -4640,9 +4640,30 @@ def main() -> int:
     shell_layout.addWidget(window_title_bar)
 
     from hellsaiz_pc_ai.app.hud2 import HudShell, PageSpec
+    from hellsaiz_pc_ai.app.hud2.pages.chat import ChatSidebar, HudChatPage
     from hellsaiz_pc_ai.app.hud2.pages.home import HomePage as HudHomePage
 
     hud_home = HudHomePage()
+
+    # The new chat studio reuses the working transcript and composer widgets.
+    hud_chat = HudChatPage(
+        transcript=transcript,
+        input_box=input_box,
+        send_button=send_button,
+        voice_button=voice_button,
+        mute_button=mute_speech_button,
+        ai_button=ai_button,
+        clear_button=clear_button,
+        mini_button=mini_button,
+        status_bar=chat_status_bar,
+        on_history=open_chat_history,
+        on_speech_settings=open_speech_settings,
+    )
+    hud_chat_sidebar = ChatSidebar(
+        conversations=store.list_conversations,
+        on_select=load_conversation,
+        on_new=start_new_conversation,
+    )
     hud_shell = HudShell()
     hud_shell.setObjectName("hudShell")
     shell_layout.addWidget(hud_shell, 1)
@@ -4672,6 +4693,8 @@ def main() -> int:
     for page_title, page_widget in zip(page_titles, page_widgets, strict=False):
         if page_title == "Главная":
             page_widget = hud_home
+        elif page_title == "Чат":
+            page_widget = hud_chat
         if page_widget is None:
             continue
         icon_name, subtitle = PAGE_ICONS.get(page_title, ("home", ""))
@@ -4682,6 +4705,7 @@ def main() -> int:
                 icon_name,
                 page_widget,
                 subtitle,
+                sidebar=hud_chat_sidebar if page_title == "Чат" else None,
                 in_rail=page_title != "Навыки",
             )
         )
