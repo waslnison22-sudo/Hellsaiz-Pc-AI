@@ -73,13 +73,12 @@ class ChatHistoryDialog(QDialog):
         self.setObjectName("chatHistoryDialog")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setModal(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.resize(360, 480)
         self._on_select = on_select
         self._on_new = on_new
-        from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
-
-        self._apply_rounding = lambda: apply_rounded_corners(self, 16)
-        self._apply_rounding()
+        self._apply_rounding = lambda: None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -111,9 +110,27 @@ class ChatHistoryDialog(QDialog):
 
         self._fill(conversations)
 
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 18, 18)
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0.0, QColor(24, 26, 30, 244))
+        gradient.setColorAt(1.0, QColor(9, 10, 12, 248))
+        painter.fillPath(path, gradient)
+        painter.setPen(QPen(QColor(255, 255, 255, 40), 1.0))
+        painter.drawPath(path)
+        painter.end()
+
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().resizeEvent(event)
-        self._apply_rounding()
 
     def _fill(self, conversations: list[dict[str, object]]) -> None:
         while self._body_layout.count():

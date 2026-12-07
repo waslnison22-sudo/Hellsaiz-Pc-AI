@@ -133,6 +133,13 @@ class HudChatPage(QWidget):
         composer_row.addWidget(self.mute_button, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.input_box = input_box
+        try:
+            self.input_box.setStyleSheet(
+                "background: transparent; border: 0; padding: 4px 6px; font-size: 15px;"
+            )
+            self.input_box.setPlaceholderText("Спроси Hellsaiz…")
+        except Exception:  # noqa: BLE001 - keep the legacy composer alive
+            pass
         composer_row.addWidget(self.input_box, 1)
 
         self.voice_button = voice_button
@@ -206,6 +213,8 @@ class ChatSidebar(QWidget):
         self.new_button.clicked.connect(on_new)
         layout.addWidget(self.new_button)
 
+        caption = label("Диалоги", "caption")
+        layout.addWidget(caption)
         self.list = QListWidget()
         self.list.setObjectName("scenarioList")
         self.list.setFrameShape(QListWidget.Shape.NoFrame)

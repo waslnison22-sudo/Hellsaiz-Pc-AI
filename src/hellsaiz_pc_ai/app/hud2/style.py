@@ -382,7 +382,17 @@ QListWidget#settingsSidebar::item {{
 QListWidget#settingsSidebar::item:hover {{ background: {surface}; color: {text}; }}
 QListWidget#settingsSidebar::item:selected {{ background: {surface_high}; color: {text}; }}
 QLineEdit#settingsSearch {{ border-radius: 999px; padding: 5px 12px; font-size: {fs_caption}; }}
-QListWidget#scenarioList::item {{ border-radius: {r_sm}; padding: 7px 9px; color: {text_soft}; }}
+QListWidget#scenarioList {{ background: transparent; border: 0; outline: 0; }}
+QListWidget#scenarioList::item {{
+    background: transparent;
+    border-radius: {r_sm};
+    padding: 8px 10px;
+    margin: 1px 0;
+    color: {text_soft};
+    font-size: {fs_body};
+}}
+QListWidget#scenarioList::item:hover {{ background: {glass}; color: {text}; }}
+QListWidget#scenarioList::item:selected {{ background: {glass_strong}; color: {text}; }}
 QListWidget#scenarioList::item:hover {{ background: {surface}; color: {text}; }}
 QListWidget#scenarioList::item:selected {{ background: {surface_high}; color: {text}; }}
 QGroupBox#scenarioCard {{

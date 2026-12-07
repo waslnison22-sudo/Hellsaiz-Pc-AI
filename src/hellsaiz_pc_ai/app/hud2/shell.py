@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2 import motion
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
 from hellsaiz_pc_ai.app.hud2.widgets import (
@@ -122,6 +123,22 @@ class HudShell(QWidget):
         self.profile_button = IconButton("person", "Профиль", T.text_soft, 32, 16)
         self.profile_button.clicked.connect(lambda: self._profile_callback and self._profile_callback())
         header_layout.addWidget(self.profile_button)
+        header_layout.addSpacing(6)
+
+        # window controls live in the header: the app has no OS title bar
+        self._window = None
+        self.min_button = IconButton("minimize", "Свернуть", T.text_muted, 28, 12)
+        self.max_button = IconButton("maximize", "Развернуть", T.text_muted, 28, 12)
+        self.close_button = IconButton("close", "Закрыть", T.text_muted, 28, 12)
+        self.min_button.clicked.connect(self._minimize_window)
+        self.max_button.clicked.connect(self._toggle_maximize)
+        self.close_button.clicked.connect(self._close_window)
+        self.close_button.setStyleSheet(
+            "QToolButton#hudIconButton:hover { background: #FF8E86; }"
+        )
+        for button in (self.min_button, self.max_button, self.close_button):
+            header_layout.addWidget(button)
+        self.header.installEventFilter(self)
 
         # ---- status bar
         self.status_bar = QWidget()
@@ -176,6 +193,51 @@ class HudShell(QWidget):
         self.clock_timer.timeout.connect(self._tick_clock)
         self.clock_timer.start()
         self._tick_clock()
+
+    # ------------------------------------------------------------------ window
+    def attach_window(self, window) -> None:
+        """Let the header drag, minimise and close the frameless window."""
+        self._window = window
+        self.header.setCursor(Qt.CursorShape.ArrowCursor)
+        self.header.installEventFilter(self)
+        self._sync_max_button()
+
+    def _sync_max_button(self) -> None:
+        if self._window is None:
+            return
+        maximized = self._window.isMaximized()
+        self.max_button.setIcon(
+            hud_icons.icon("restore" if maximized else "maximize", T.text_muted, 12)
+        )
+
+    def _minimize_window(self) -> None:
+        if self._window is not None:
+            self._window.showMinimized()
+
+    def _toggle_maximize(self) -> None:
+        if self._window is None:
+            return
+        if self._window.isMaximized():
+            self._window.showNormal()
+        else:
+            self._window.showMaximized()
+        self._sync_max_button()
+
+    def _close_window(self) -> None:
+        if self._window is not None:
+            self._window.close()
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt naming
+        if watched is self.header:
+            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                handle = self._window.windowHandle() if self._window is not None else None
+                if handle is not None:
+                    handle.startSystemMove()
+                    return True
+            if event.type() == QEvent.Type.MouseButtonDblClick and event.button() == Qt.MouseButton.LeftButton:
+                self._toggle_maximize()
+                return True
+        return super().eventFilter(watched, event)
 
     # ------------------------------------------------------------------ setup
     def set_callbacks(

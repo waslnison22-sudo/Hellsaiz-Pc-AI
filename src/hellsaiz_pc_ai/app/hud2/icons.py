@@ -123,6 +123,18 @@ def _draw(name: str, painter: QPainter) -> None:
         path.lineTo(12, 19)
         path.moveTo(5, 12)
         path.lineTo(19, 12)
+    elif name == "minimize":
+        path.moveTo(5.5, 12)
+        path.lineTo(18.5, 12)
+    elif name == "maximize":
+        path.addRoundedRect(QRectF(5.5, 5.5, 13, 13), 2.5, 2.5)
+    elif name == "restore":
+        path.addRoundedRect(QRectF(4.5, 8.5, 11, 11), 2.0, 2.0)
+        path.moveTo(8.5, 8.5)
+        path.lineTo(8.5, 6.5)
+        path.lineTo(17.5, 6.5)
+        path.lineTo(17.5, 15.5)
+        path.lineTo(15.5, 15.5)
     elif name == "close":
         path.moveTo(6, 6)
         path.lineTo(18, 18)

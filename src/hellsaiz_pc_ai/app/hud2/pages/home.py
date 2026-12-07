@@ -56,7 +56,11 @@ class HomePage(QWidget):
         hero_text.addWidget(self.subtitle)
         hero.addLayout(hero_text)
         hero.addStretch(1)
-        self.meta = label(datetime.now().strftime("%A, %d.%m.%Y"), "caption")
+        weekdays = (
+            "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье",
+        )
+        today = datetime.now()
+        self.meta = label(f"{weekdays[today.weekday()]}, {today.strftime('%d.%m.%Y')}", "caption")
         self.meta.setAlignment(Qt.AlignmentFlag.AlignRight)
         hero.addWidget(self.meta, 0, Qt.AlignmentFlag.AlignTop)
         root.addLayout(hero)

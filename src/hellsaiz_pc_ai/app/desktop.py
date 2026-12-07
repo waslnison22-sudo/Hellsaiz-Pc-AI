@@ -4637,7 +4637,7 @@ def main() -> int:
 
     shell_layout.setContentsMargins(0, 0, 0, 0)
     shell_layout.setSpacing(0)
-    shell_layout.addWidget(window_title_bar)
+    window_title_bar.hide()
 
     from hellsaiz_pc_ai.app.hud2 import HudShell, PageSpec
     from hellsaiz_pc_ai.app.hud2.pages.chat import ChatSidebar, HudChatPage
@@ -4666,6 +4666,7 @@ def main() -> int:
     )
     hud_shell = HudShell()
     hud_shell.setObjectName("hudShell")
+    hud_shell.attach_window(window)
     shell_layout.addWidget(hud_shell, 1)
 
     PAGE_ICONS = {
@@ -4812,6 +4813,8 @@ def main() -> int:
                     child.hide()
 
     QTimer.singleShot(0, _hide_duplicate_titles)
+    QTimer.singleShot(2500, _hide_duplicate_titles)
+    QTimer.singleShot(6000, _hide_duplicate_titles)
 
     hud_shell.set_callbacks(profile=open_profile_menu, palette=open_command_palette)
 
@@ -4840,14 +4843,42 @@ def main() -> int:
 
         def hud_weather_done(report) -> None:
             try:
-                hud_home.weather_temp.setText(f"{report.temperature:.0f}°")
+                from hellsaiz_pc_ai.app.dashboard_page import map_weather_icon
+
+                temperature = report.temperature
+                hud_home.weather_temp.setText(
+                    "—" if temperature is None else f"{temperature:.0f}°"
+                )
                 hud_home.weather_condition.setText(str(report.condition).capitalize())
-                hud_home.weather_details.setText(
-                    f"ощущается как {report.feels_like:.0f}° · ветер {report.wind_kmh:.0f} км/ч"
-                )
+                parts = []
+                if report.apparent is not None:
+                    parts.append(f"ощущается как {report.apparent:.0f}°")
+                if report.wind is not None:
+                    parts.append(f"ветер {report.wind:.0f} км/ч")
+                if report.humidity is not None:
+                    parts.append(f"влажность {report.humidity:.0f}%")
+                hud_home.weather_details.setText(" · ".join(parts))
                 hud_home.weather_updated.setText(
-                    f"обновлено {report.updated_at.strftime('%H:%M')}"
+                    f"{report.city} · обновлено {report.fetched_at.strftime('%H:%M')}"
                 )
+                hud_home.weather_icon.set_icon(
+                    map_weather_icon(report.condition, datetime.now().hour)
+                )
+                hud_home.weather_icon.set_dimmed(False)
+                # three-day forecast chips
+                while hud_home.weather_chips_row.count():
+                    item = hud_home.weather_chips_row.takeAt(0)
+                    widget = item.widget()
+                    if widget is not None:
+                        widget.setParent(None)
+                for day in list(report.daily)[:3]:
+                    text = f"{day.weekday} "
+                    if day.temperature_max is not None:
+                        text += f"{day.temperature_max:.0f}°"
+                    chip = QLabel(text.strip())
+                    chip.setObjectName("weatherForecastChip")
+                    hud_home.weather_chips_row.addWidget(chip)
+                hud_home.weather_chips_row.addStretch(1)
             except Exception:  # noqa: BLE001 - weather is decorative
                 logging.debug("hud weather update failed", exc_info=True)
 
@@ -5017,8 +5048,11 @@ def main() -> int:
 
     apply_wallpaper()
     from hellsaiz_pc_ai.app import design as _design
+    from hellsaiz_pc_ai.app.hud2 import style as _hud_style
 
-    window_sheet = _design.apply(app)
+    # HUD 3 owns the global look; design.py only stores the user's theme choice.
+    window_sheet = _hud_style.stylesheet()
+    app.setStyleSheet(window_sheet)
 
     def switch_theme(name: str) -> None:
         from hellsaiz_pc_ai.app.hud2 import style as hud_style

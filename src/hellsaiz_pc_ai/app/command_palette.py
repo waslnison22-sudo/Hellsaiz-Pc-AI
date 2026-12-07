@@ -161,6 +161,7 @@ class CommandPalette(QDialog):
         self.input.setPlaceholderText("Куда идём или что сделать?")
         self.input.setFixedHeight(30)
         self.input.textChanged.connect(self._refilter)
+        self._shown_once = False
         search_row.addWidget(self.input, 1)
         esc = QLabel("Esc")
         esc.setObjectName("hudKeyHint")
@@ -183,6 +184,18 @@ class CommandPalette(QDialog):
             footer.addWidget(text)
         footer.addStretch(1)
         layout.addLayout(footer)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        if self._shown_once:
+            return
+        self._shown_once = True
+        try:
+            from hellsaiz_pc_ai.app.hud2 import motion
+
+            motion.fade(self, 0.0, 1.0, motion.FAST)
+        except Exception:  # noqa: BLE001 - cosmetic
+            pass
 
     # -- data -----------------------------------------------------------------
     def set_actions(self, actions: list[PaletteAction]) -> None:
