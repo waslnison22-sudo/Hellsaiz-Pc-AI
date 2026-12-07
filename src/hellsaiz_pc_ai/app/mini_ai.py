@@ -182,6 +182,7 @@ class MiniAiWindow(QWidget):
         self.input.setObjectName("miniInput")
         self.input.setPlaceholderText("Спроси Hellsaiz…")
         self.input.returnPressed.connect(self.ask)
+        self.input.textChanged.connect(self._sync_send_state)
         composer_row.addWidget(self.input, 1)
         self.mic_button = IconButton("mic", "Голосовой ввод", T.text_muted, 32, 16)
         composer_row.addWidget(self.mic_button)
@@ -198,7 +199,8 @@ class MiniAiWindow(QWidget):
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(hint)
 
-        self._apply_rounding()
+        self._sync_send_state()
+        self._shown_once = False
 
     # ------------------------------------------------------------------ painting
     def _apply_rounding(self) -> None:
@@ -270,24 +272,36 @@ class MiniAiWindow(QWidget):
         self.input.setFocus()
         self.ask()
 
+    def _sync_send_state(self) -> None:
+        self.send_button.setEnabled(bool(self.input.text().strip()))
+
+    def set_status(self, text: str, colour: str = T.ok) -> None:
+        self.status.setText(text)
+        self.status.setStyleSheet(f"color: {colour};")
+
     def ask(self) -> None:
         question = self.input.text().strip()
         if not question:
             return
         self.input.clear()
         self.append("user", question)
-        self.status.setText("думаю…")
+        self.set_status("думаю…", T.accent)
+        self.send_button.setEnabled(False)
+        self.setCursor(Qt.CursorShape.BusyCursor)
         if self._on_ask is None:
-            self.status.setText("готов помочь")
+            self.set_status("готов помочь")
             self.append("assistant", "Локальный ответ недоступен — открой основной чат.")
+            self.setCursor(Qt.CursorShape.ArrowCursor)
             return
         try:
             answer = self._on_ask(question)
         except Exception as exc:  # noqa: BLE001 - never break the mini window
             answer = f"Ошибка: {exc}"
-        self.status.setText("готов помочь")
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.set_status("готов помочь")
         self._last_answer = answer or ""
         self.append("assistant", self._last_answer or "…")
+        self.send_button.setEnabled(bool(self.input.text().strip()))
 
     def send_to_main(self) -> None:
         text = self._last_answer or self.input.text().strip()
@@ -296,6 +310,14 @@ class MiniAiWindow(QWidget):
 
     def show_centered(self) -> None:
         self.show()
+        if not getattr(self, "_shown_once", False):
+            self._shown_once = True
+            try:
+                from hellsaiz_pc_ai.app.hud2 import motion
+
+                motion.fade(self, 0.0, 1.0, motion.FAST)
+            except Exception:  # noqa: BLE001 - cosmetic
+                pass
         screen = self.screen().availableGeometry() if self.screen() else None
         if screen is not None:
             x = screen.center().x() - self.width() // 2

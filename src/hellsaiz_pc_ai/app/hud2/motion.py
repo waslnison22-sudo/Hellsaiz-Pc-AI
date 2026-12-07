@@ -44,15 +44,17 @@ def fade(widget: QWidget, start: float = 0.0, end: float = 1.0, duration: int = 
     animation.start()
 
     def _cleanup() -> None:
-        # A lingering opacity effect on a parent breaks every nested widget
-        # effect (drop shadows on bubbles), which made messages look empty.
+        # Drop the page-level effect once the fade is over: a lingering effect
+        # breaks nested widget effects (bubble shadows) and hides messages.
+        # Deferred: deleting an effect from inside its own animation callback is
+        # a use-after-free inside Qt (0xC0000409 fast-fail).
         try:
             if widget.graphicsEffect() is effect:
                 widget.setGraphicsEffect(None)
         except RuntimeError:
             pass
 
-    animation.finished.connect(_cleanup)
+    animation.finished.connect(lambda: QTimer.singleShot(0, _cleanup))
     return animation
 
 

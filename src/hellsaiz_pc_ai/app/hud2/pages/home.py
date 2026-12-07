@@ -119,16 +119,26 @@ class HomePage(QWidget):
         root.addWidget(self.recents_block)
         self.recents_block.setVisible(False)
 
-        self.tip = Card(padding=14, spacing=4)
-        tip_head = CardTitle("Совет", "spark")
+        self.tip = Card(padding=14, spacing=6)
+        tip_head = CardTitle("Подсказки", "spark")
         self.tip.body.addWidget(tip_head)
-        self.tip_text = label(
-            "Скажи «Хеллсайз, проверь компьютер» — соберу отчёт о системе. "
-            "Или нажми Ctrl+K, чтобы найти любой экран.",
-            "body",
+        tip_text = (
+            "Говори или пиши — «проверь компьютер», «какая погода», «открой блокнот». "
+            "Всё остальное доступно из палитры команд."
         )
+        self.tip_text = label(tip_text, "body")
         self.tip_text.setWordWrap(True)
         self.tip.body.addWidget(self.tip_text)
+        keys_row = QHBoxLayout()
+        keys_row.setSpacing(8)
+        for keys, caption in (("Ctrl K", "палитра"), ("Ctrl Shift Space", "мини-чат"), ("Esc", "закрыть")):
+            hint = label(keys, "micro")
+            hint.setObjectName("hudKeyHint")
+            keys_row.addWidget(hint)
+            keys_row.addWidget(label(caption, "micro"))
+            keys_row.addSpacing(6)
+        keys_row.addStretch(1)
+        self.tip.body.addLayout(keys_row)
         root.addWidget(self.tip)
         root.addStretch(1)
 
@@ -197,6 +207,8 @@ class HomePage(QWidget):
         self.reply_text.setText(shortened or "Пока тишина. Спроси меня о чём угодно.")
         self.reply_meta.setText(" · ".join(part for part in (when, status) if part))
         self.reply_actions.setVisible(bool(raw))
+        self.reply_empty.setVisible(not raw)
+        self.reply_text.setVisible(bool(raw))
 
     # ------------------------------------------------------------------ internals
     def _emit_command(self, text: str) -> None:
@@ -318,8 +330,33 @@ class HomePage(QWidget):
         card.body.addWidget(head)
         self.reply_text = label("Пока тишина. Спроси меня о чём угодно.", "body")
         self.reply_text.setWordWrap(True)
+        self.reply_text.setVisible(False)
         card.body.addWidget(self.reply_text)
         card.body.addStretch(1)
+        self.reply_empty = QWidget()
+        empty_layout = QVBoxLayout(self.reply_empty)
+        empty_layout.setContentsMargins(0, 4, 0, 0)
+        empty_layout.setSpacing(8)
+        invite = label("Пока здесь пусто — начни с вопроса:", "caption")
+        empty_layout.addWidget(invite)
+        invite_row = QHBoxLayout()
+        invite_row.setSpacing(6)
+        for text, command in (
+            ("Какая погода?", "какая погода?"),
+            ("Проверь компьютер", "проверь компьютер"),
+            ("Открой блокнот", "открой блокнот"),
+        ):
+            chip = GhostButton(text, "spark")
+            chip.setObjectName("hudChip")
+            chip.setFixedHeight(30)
+            chip.clicked.connect(
+                lambda _checked=False, value=command: self._emit_command(value)
+            )
+            invite_row.addWidget(chip)
+        invite_row.addStretch(1)
+        empty_layout.addLayout(invite_row)
+        card.body.addWidget(self.reply_empty)
+
         self.reply_actions = QWidget()
         actions = QHBoxLayout(self.reply_actions)
         actions.setContentsMargins(0, 0, 0, 0)

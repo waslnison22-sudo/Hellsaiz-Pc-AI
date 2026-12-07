@@ -358,7 +358,7 @@ class ChatTranscript(QScrollArea):
         column_widget.setFixedWidth(CHAT_COLUMN_WIDTH)
         column = QVBoxLayout(column_widget)
         column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(16)
+        column.setSpacing(12)
         self._column = column
         self._column_widget = column_widget
         outer.addWidget(column_widget, 0)

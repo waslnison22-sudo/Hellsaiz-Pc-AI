@@ -409,6 +409,33 @@ def main() -> int:
         pass
     logging.info("Desktop startup: main() entered, file logging is active.")
 
+    # Crash diagnostics: faulthandler dumps native/python stacks on hard faults,
+    # and every uncaught exception lands in the same file instead of vanishing.
+    try:
+        import faulthandler
+        import sys as _sys
+
+        _crash_path = Path(tempfile.gettempdir()) / "HellsaizPC_AI-crash.log"
+        _crash_file = open(_crash_path, "a", encoding="utf-8", buffering=1)
+        faulthandler.enable(file=_crash_file, all_threads=True)
+        _crash_file.write("\n=== session %s ===\n" % datetime.now().isoformat(timespec="seconds"))
+
+        def _log_uncaught(exc_type, exc_value, exc_tb):
+            try:
+                import traceback as _tb
+
+                text = "".join(_tb.format_exception(exc_type, exc_value, exc_tb))
+                _crash_file.write(text + "\n")
+                _crash_file.flush()
+                logging.error("Uncaught exception:\n%s", text)
+            finally:
+                _sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+        _sys.excepthook = _log_uncaught
+        logging.info("Crash diagnostics: %s", _crash_path)
+    except Exception:  # noqa: BLE001 - diagnostics must never block startup
+        logging.exception("Crash diagnostics could not be installed")
+
     from hellsaiz_pc_ai.app.workflow_studio import WorkflowStudioPage
     _ = WorkflowCanvas  # The studio owns the canvas widget; keep the guarded import explicit.
     settings = load_settings()
@@ -2610,8 +2637,9 @@ def main() -> int:
     settings_header.setSpacing(10)
     settings_title = QLabel("Настройки")
     settings_title.setObjectName("sectionTitle")
+    # the shell header already names the page; the title stays hidden
+    settings_title.hide()
     settings_header.addWidget(settings_title)
-    settings_header.addStretch(1)
     settings_search = QLineEdit()
     settings_search.setObjectName("settingsSearch")
     settings_search.setPlaceholderText("Поиск по настройкам…")
@@ -3131,7 +3159,8 @@ def main() -> int:
     settings_layout.addWidget(settings_tabs, 1)
     settings_title = QLabel("Настройки")
     settings_title.setStyleSheet("font-size:22px; font-weight:650; color:#F2EFEA;")
-    speech_tab_layout.addWidget(settings_title)
+    # the shell header already names the page
+    settings_title.hide()
     appearance_tab_layout.addWidget(wallpaper_page)
     diagnostics_tab_layout.addWidget(QLabel(f"История: {settings.database_path}"))
     diagnostics_tab_layout.addWidget(QLabel(f"Сценарии: {settings.workflows_path}"))
@@ -4838,7 +4867,10 @@ def main() -> int:
     try:
         from hellsaiz_pc_ai.app.dashboard_page import WeatherWorker
 
-        hud_weather_worker = WeatherWorker("Ставрополь")
+        # The worker is a QThread: it must be owned by the window and joined on
+        # quit, otherwise Qt aborts the process with 0xC0000409 at shutdown
+        # ("QThread: Destroyed while thread is still running").
+        hud_weather_worker = WeatherWorker("Ставрополь", window)
         hud_weather_worker.setObjectName("hud_weather_worker")
 
         def hud_weather_done(report) -> None:
@@ -4882,8 +4914,29 @@ def main() -> int:
             except Exception:  # noqa: BLE001 - weather is decorative
                 logging.debug("hud weather update failed", exc_info=True)
 
+        def hud_weather_failed(message: str) -> None:
+            try:
+                hud_home.weather_icon.set_dimmed(True)
+                hud_home.weather_temp.setText("—")
+                hud_home.weather_condition.setText("нет сети")
+                hud_home.weather_details.setText(message or "проверь соединение")
+                hud_home.weather_updated.setText("")
+            except Exception:  # noqa: BLE001 - decorative
+                logging.debug("hud weather error state failed", exc_info=True)
+
         hud_weather_worker.completed.connect(hud_weather_done)
+        hud_weather_worker.failed.connect(hud_weather_failed)
         hud_weather_worker.start()
+
+        def stop_hud_weather_worker() -> None:
+            try:
+                if hud_weather_worker.isRunning():
+                    hud_weather_worker.quit()
+                    hud_weather_worker.wait(2500)
+            except RuntimeError:
+                pass
+
+        app.aboutToQuit.connect(stop_hud_weather_worker)
 
         def hud_weather_refresh() -> None:
             try:
@@ -4895,40 +4948,73 @@ def main() -> int:
     except Exception:  # noqa: BLE001 - offline is fine
         logging.debug("hud weather worker failed", exc_info=True)
 
-    def hud_media_refresh() -> None:
-        try:
-            from hellsaiz_pc_ai.app.yandex_music import media_session
-            from hellsaiz_pc_ai.app.hud2.icons import icon as hud_icon
+    # SMTC polling must stay off the GUI thread: media_session() drives an
+    # asyncio loop and deadlocks the Qt event loop when called from the UI
+    # thread (the window becomes "Not Responding" and Windows kills it).
+    try:
+        from hellsaiz_pc_ai.app.dashboard_page import MediaPollThread
 
-            session = media_session()
-        except Exception:  # noqa: BLE001
-            return
-        if session is None or not getattr(session, "has_track", False):
-            hud_home.music_state.setText("не запущена")
-            hud_home.track_title.setText("Плеер не запущен")
-            hud_home.track_artist.setText("Открой Яндекс Музыку")
-            return
-        hud_home.music_state.setText(session.status or "—")
-        hud_home.track_title.setText(session.display_line())
-        hud_home.track_artist.setText(session.clean_artist() or session.app)
-        hud_home.play_button.setIcon(
-            hud_icon("pause" if session.status == "играет" else "play", "#EDEFF3", 14)
-        )
+        hud_media_thread = MediaPollThread(window)
+        hud_media_thread.setObjectName("hud_media_poll")
 
-    hud_media_timer = QTimer(window)
-    hud_media_timer.setInterval(2500)
-    hud_media_timer.timeout.connect(hud_media_refresh)
-    hud_media_timer.start()
-    QTimer.singleShot(500, hud_media_refresh)
+        def hud_media_update(session) -> None:
+            try:
+                from hellsaiz_pc_ai.app.hud2.icons import icon as hud_icon
+
+                if session is None or not getattr(session, "has_track", False):
+                    hud_home.music_state.setText("не запущена")
+                    hud_home.track_title.setText("Плеер не запущен")
+                    hud_home.track_artist.setText("Открой Яндекс Музыку")
+                    hud_home.play_button.setIcon(hud_icon("play", "#EDEFF3", 14))
+                    return
+                hud_home.music_state.setText(session.status or "—")
+                hud_home.track_title.setText(session.display_line())
+                hud_home.track_artist.setText(session.clean_artist() or session.app)
+                hud_home.play_button.setIcon(
+                    hud_icon("pause" if session.status == "играет" else "play", "#EDEFF3", 14)
+                )
+                progress = getattr(hud_home, "music_progress", None)
+                if progress is not None:
+                    duration = float(getattr(session, "duration_seconds", 0) or 0)
+                    position = float(getattr(session, "position_seconds", 0) or 0)
+                    if duration > 0:
+                        progress.set_progress(max(0.0, min(1.0, position / duration)))
+                        hud_home.music_elapsed.setText(
+                            f"{int(position) // 60}:{int(position) % 60:02d}"
+                        )
+                        hud_home.music_duration.setText(
+                            f"{int(duration) // 60}:{int(duration) % 60:02d}"
+                        )
+            except Exception:  # noqa: BLE001 - the card is decorative
+                logging.debug("hud media update failed", exc_info=True)
+
+        hud_media_thread.session_ready.connect(hud_media_update)
+        hud_media_thread.start()
+
+        def stop_hud_media_thread() -> None:
+            try:
+                hud_media_thread.stop()
+                hud_media_thread.wait(2000)
+            except RuntimeError:
+                pass
+
+        app.aboutToQuit.connect(stop_hud_media_thread)
+    except Exception:  # noqa: BLE001 - no SMTC on this machine is fine
+        logging.debug("hud media thread failed", exc_info=True)
+        hud_media_thread = None
 
     def hud_media_command(action: str) -> None:
-        try:
-            from hellsaiz_pc_ai.app.yandex_music import control_playback
+        import threading
 
-            control_playback(action)
-        except Exception:  # noqa: BLE001
-            logging.debug("hud media command failed", exc_info=True)
-        QTimer.singleShot(350, hud_media_refresh)
+        def worker() -> None:
+            try:
+                from hellsaiz_pc_ai.app.yandex_music import control_playback
+
+                control_playback(action)
+            except Exception:  # noqa: BLE001 - media keys are best effort
+                logging.debug("hud media command failed", exc_info=True)
+
+        threading.Thread(target=worker, name="hud-media-command", daemon=True).start()
 
     hud_home.back_button.clicked.connect(lambda: hud_media_command("back"))
     hud_home.play_button.clicked.connect(lambda: hud_media_command("toggle"))

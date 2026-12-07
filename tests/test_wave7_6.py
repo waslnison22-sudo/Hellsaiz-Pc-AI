@@ -50,7 +50,7 @@ def test_transcript_uses_the_narrow_column_and_overlay_greeting():
     source = inspect.getsource(chat_module.ChatTranscript)
     assert "CHAT_COLUMN_WIDTH" in source
     assert "_greeting_overlay" in source
-    assert "setSpacing(16)" in source
+    assert "setSpacing(12)" in source
 
 
 def test_theme_carries_knice_chat_tokens():

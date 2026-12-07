@@ -75,12 +75,14 @@ class Card(QFrame):
         padding: int = 16,
         spacing: int = 10,
         interactive: bool = False,
+        hoverable: bool = False,
         radius: int | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("hudCard")
         self._radius = radius if radius is not None else T.r_lg
         self._interactive = interactive
+        self._hoverable = hoverable or interactive
         self._hover = 0.0
         self._hover_anim = None
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -89,6 +91,7 @@ class Card(QFrame):
         self.body.setSpacing(spacing)
         if interactive:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if self._hoverable:
             self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
     # hover fades the surface toward surface_high instead of jumping
@@ -115,12 +118,12 @@ class Card(QFrame):
     hoverLevel = property(get_hover, set_hover)  # noqa: N815 - Qt property
 
     def enterEvent(self, event: QEvent) -> None:  # noqa: N802
-        if self._interactive:
+        if self._hoverable:
             self._animate_hover(1.0)
         super().enterEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
-        if self._interactive:
+        if self._hoverable:
             self._animate_hover(0.0)
         super().leaveEvent(event)
 

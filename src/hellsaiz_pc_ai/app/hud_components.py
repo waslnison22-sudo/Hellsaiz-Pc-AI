@@ -198,7 +198,7 @@ def fade_in(widget: QWidget, duration: int = 160, delay_ms: int = 0):
         except RuntimeError:
             pass
 
-    animation.finished.connect(_cleanup)
+    animation.finished.connect(lambda: QTimer.singleShot(0, _cleanup))
     if delay_ms > 0:
         QTimer.singleShot(delay_ms, animation.start)
     else:
