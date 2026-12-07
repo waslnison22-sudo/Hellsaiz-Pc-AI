@@ -90,13 +90,41 @@ class HomePage(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(2, 1)
+        grid.setRowStretch(0, 0)
+        grid.setRowStretch(1, 0)
 
         grid.addWidget(self._weather_card(), 0, 0)
         grid.addWidget(self._music_card(), 0, 1)
         grid.addWidget(self._system_card(), 0, 2)
         grid.addWidget(self._last_reply_card(), 1, 0, 1, 2)
         grid.addWidget(self._quick_actions_card(), 1, 2)
-        root.addLayout(grid, 1)
+        root.addLayout(grid)
+
+        # ------------------------------------------------ recents + tip (fills the page)
+        self.recents_block = QWidget()
+        recents_layout = QVBoxLayout(self.recents_block)
+        recents_layout.setContentsMargins(0, 6, 0, 0)
+        recents_layout.setSpacing(6)
+        recents_layout.addWidget(label("Недавние запросы", "caption"))
+        recents_row = QHBoxLayout()
+        recents_row.setSpacing(6)
+        self.recents_row = recents_row
+        recents_layout.addLayout(recents_row)
+        root.addWidget(self.recents_block)
+        self.recents_block.setVisible(False)
+
+        self.tip = Card(padding=14, spacing=4)
+        tip_head = CardTitle("Совет", "spark")
+        self.tip.body.addWidget(tip_head)
+        self.tip_text = label(
+            "Скажи «Хеллсайз, проверь компьютер» — соберу отчёт о системе. "
+            "Или нажми Ctrl+K, чтобы найти любой экран.",
+            "body",
+        )
+        self.tip_text.setWordWrap(True)
+        self.tip.body.addWidget(self.tip_text)
+        root.addWidget(self.tip)
+        root.addStretch(1)
 
         self._update_greeting()
         self._timer = QTimer(self)
@@ -104,6 +132,20 @@ class HomePage(QWidget):
         self._timer.timeout.connect(self._refresh_system)
         self._timer.start()
         self._refresh_system()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        from PySide6.QtGui import QColor, QPainter, QRadialGradient
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.fillRect(self.rect(), QColor(T.ground))
+        glow = QRadialGradient(self.width() * 0.26, -40, self.width() * 0.7)
+        bloom = QColor(T.accent)
+        bloom.setAlpha(16)
+        glow.setColorAt(0.0, bloom)
+        glow.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.fillRect(self.rect(), glow)
+        painter.end()
 
     # ------------------------------------------------------------------ api
     def set_callbacks(
@@ -115,6 +157,32 @@ class HomePage(QWidget):
         self._on_send = on_send
         self._on_open_page = on_open_page
         self.command.submitted.connect(self._emit_command)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        if getattr(self, "_recents_loaded", False):
+            return
+        self._recents_loaded = True
+        try:
+            from hellsaiz_pc_ai.app.recent_commands import load_recent
+
+            items = load_recent()
+        except Exception:  # noqa: BLE001 - optional file
+            items = []
+        while self.recents_row.count():
+            item = self.recents_row.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+        for text in items[:5]:
+            button = GhostButton(str(text), "history")
+            button.setFixedHeight(28)
+            button.clicked.connect(
+                lambda _checked=False, value=str(text): self._emit_command(value)
+            )
+            self.recents_row.addWidget(button)
+        self.recents_row.addStretch(1)
+        self.recents_block.setVisible(bool(items))
 
     def set_last_reply(self, text: str, when: str = "", status: str = "") -> None:
         raw = " ".join(str(text or "").split())
@@ -143,8 +211,10 @@ class HomePage(QWidget):
         card.body.addWidget(head)
         row = QHBoxLayout()
         row.setSpacing(10)
-        self.weather_icon = QLabel("◌")
-        self.weather_icon.setStyleSheet("font-size: 34px;")
+        from hellsaiz_pc_ai.app.dashboard_page import WeatherIconWidget
+
+        self.weather_icon = WeatherIconWidget(size=58)
+        self.weather_icon.setFixedSize(58, 58)
         row.addWidget(self.weather_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         temp_box = QVBoxLayout()
         temp_box.setSpacing(0)
@@ -160,6 +230,10 @@ class HomePage(QWidget):
         card.body.addWidget(self.weather_details)
         self.weather_updated = label("", "micro")
         card.body.addWidget(self.weather_updated)
+        self.weather_chips_row = QHBoxLayout()
+        self.weather_chips_row.setSpacing(6)
+        self.weather_chips_row.addStretch(1)
+        card.body.addLayout(self.weather_chips_row)
         card.body.addStretch(1)
         return card
 
@@ -172,7 +246,7 @@ class HomePage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(10)
         self.cover = QLabel()
-        self.cover.setFixedSize(52, 52)
+        self.cover.setFixedSize(64, 64)
         self.cover.setStyleSheet(
             f"background: {T.surface_high}; border-radius: 10px; color: {T.text_muted};"
             " font-size: 18px;"
@@ -188,6 +262,20 @@ class HomePage(QWidget):
         text_box.addWidget(self.track_artist)
         row.addLayout(text_box, 1)
         card.body.addLayout(row)
+        try:
+            from hellsaiz_pc_ai.app.dashboard_page import MediaProgressBar
+
+            progress_row = QHBoxLayout()
+            progress_row.setSpacing(8)
+            self.music_elapsed = label("0:00", "micro")
+            self.music_progress = MediaProgressBar()
+            self.music_duration = label("0:00", "micro")
+            progress_row.addWidget(self.music_elapsed)
+            progress_row.addWidget(self.music_progress, 1)
+            progress_row.addWidget(self.music_duration)
+            card.body.addLayout(progress_row)
+        except Exception:  # noqa: BLE001 - progress is decorative
+            self.music_progress = None
         card.body.addStretch(1)
         controls = QHBoxLayout()
         controls.setSpacing(8)
@@ -217,12 +305,13 @@ class HomePage(QWidget):
 
     def _last_reply_card(self) -> Card:
         card = Card(padding=16, spacing=6)
-        card.body.addWidget(self._title("Последний ответ", "chat"))
+        head = self._title("Последний ответ", "chat")
+        self.reply_meta = label("", "micro")
+        head.add(self.reply_meta)
+        card.body.addWidget(head)
         self.reply_text = label("Пока тишина. Спроси меня о чём угодно.", "body")
         self.reply_text.setWordWrap(True)
         card.body.addWidget(self.reply_text)
-        self.reply_meta = label("", "micro")
-        card.body.addWidget(self.reply_meta)
         card.body.addStretch(1)
         self.reply_actions = QWidget()
         actions = QHBoxLayout(self.reply_actions)

@@ -8,8 +8,23 @@ share one look and one set of hover/press/focus transitions.
 from __future__ import annotations
 
 
-from PySide6.QtCore import QEvent, QPropertyAnimation, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtCore import (
+    QEvent,
+    QPointF,
+    QPropertyAnimation,
+    QRectF,
+    QSize,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import (
+    QColor,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QRadialGradient,
+)
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -118,19 +133,47 @@ class Card(QFrame):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        radius = float(self._radius)
         path = QPainterPath()
-        path.addRoundedRect(rect, self._radius, self._radius)
-        base = QColor(T.surface)
-        high = QColor(T.surface_high)
-        blend = QColor(
-            int(base.red() + (high.red() - base.red()) * self._hover),
-            int(base.green() + (high.green() - base.green()) * self._hover),
-            int(base.blue() + (high.blue() - base.blue()) * self._hover),
-        )
-        painter.fillPath(path, blend)
-        pen = QPen(QColor(255, 255, 255, 22 if self._hover < 0.5 else 38), 1.0)
-        painter.setPen(pen)
+        path.addRoundedRect(rect, radius, radius)
+
+        # glass: translucent vertical gradient + a brighter rim on hover
+        top = 16.0 + 10.0 * self._hover
+        bottom = 7.0 + 6.0 * self._hover
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+        gradient.setColorAt(0.0, QColor(255, 255, 255, int(top)))
+        gradient.setColorAt(1.0, QColor(255, 255, 255, int(bottom)))
+        painter.fillPath(path, gradient)
+
+        rim = QColor(255, 255, 255, int(28 + 26 * self._hover))
+        painter.setPen(QPen(rim, 1.0))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
+
+        # inner top highlight: the glass edge catching light
+        highlight = QPainterPath()
+        highlight.addRoundedRect(
+            QRectF(rect.left() + 1, rect.top() + 1, rect.width() - 2, rect.height() - 2),
+            radius - 1,
+            radius - 1,
+        )
+        painter.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
+        painter.drawLine(
+            QPointF(rect.left() + radius, rect.top() + 1.5),
+            QPointF(rect.right() - radius, rect.top() + 1.5),
+        )
+
+        # a hint of the accent in the top-left corner, like light through glass
+        if self._interactive:
+            glow = QRadialGradient(
+                QPointF(rect.left() + rect.width() * 0.2, rect.top()),
+                rect.width() * 0.6,
+            )
+            accent = QColor(T.accent)
+            accent.setAlpha(int(10 + 16 * self._hover))
+            glow.setColorAt(0.0, accent)
+            glow.setColorAt(1.0, QColor(0, 0, 0, 0))
+            painter.fillPath(path, glow)
         painter.end()
 
 
@@ -185,17 +228,19 @@ class RailButton(QToolButton):
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        rect = QRectF(self.rect()).adjusted(4, 4, -4, -4)
+        rect = QRectF(self.rect()).adjusted(6, 6, -6, -6)
         path = QPainterPath()
-        path.addRoundedRect(rect, T.r_md, T.r_md)
+        path.addRoundedRect(rect, 12, 12)
         if self.isChecked():
-            painter.fillPath(path, QColor(T.accent_soft))
-            painter.fillRect(QRectF(0, 14, 3, 16), QColor(T.accent))
-            pen = QPen(QColor(T.accent), 1.0)
-            painter.setPen(pen)
+            gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+            gradient.setColorAt(0.0, QColor(255, 255, 255, 30))
+            gradient.setColorAt(1.0, QColor(255, 255, 255, 12))
+            painter.fillPath(path, gradient)
+            painter.setPen(QPen(QColor(T.accent_line), 1.0))
             painter.drawPath(path)
+            painter.fillRect(QRectF(0, rect.top() + 8, 3, rect.height() - 16), QColor(T.accent))
         elif self.underMouse():
-            painter.fillPath(path, QColor(T.surface_high))
+            painter.fillPath(path, QColor(255, 255, 255, 14))
         super().paintEvent(event)
 
 

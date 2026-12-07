@@ -1,8 +1,8 @@
-"""Hellsaiz HUD 3 — design tokens.
+"""HUD 3 tokens — pure black glass.
 
-A single, quiet, near-black workspace with one signature accent used only for the
-active element (Linear/Raycast discipline, 2026 references). Everything visual
-comes from these tokens; screens never hard-code a colour.
+Near-black is replaced by true black; surfaces are translucent glass panes with a
+hairline rim, inner top highlight and a soft accent bloom behind the hero. One
+accent colour only, text pure white and quiet greys.
 """
 
 from __future__ import annotations
@@ -12,37 +12,39 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Tokens:
-    # ground and layers (near-black, one step apart, no gradients as surfaces)
-    ground: str = "#08090B"
-    chrome: str = "#0D0E12"
-    rail: str = "#0B0C10"
-    sidebar: str = "#101116"
-    surface: str = "#14161B"
-    surface_high: str = "#1A1D23"
-    surface_hover: str = "#1F232A"
-    # hairlines: the only separators in the interface
-    hairline: str = "rgba(255, 255, 255, 14)"
-    hairline_strong: str = "rgba(255, 255, 255, 26)"
+    # ground: true black, glass sits on top of it
+    ground: str = "#000000"
+    chrome: str = "#040405"
+    rail: str = "#030303"
+    sidebar: str = "#050506"
+    surface: str = "rgba(255, 255, 255, 10)"
+    surface_high: str = "rgba(255, 255, 255, 18)"
+    surface_hover: str = "rgba(255, 255, 255, 26)"
+    glass: str = "rgba(255, 255, 255, 12)"
+    glass_strong: str = "rgba(255, 255, 255, 20)"
+    # hairlines
+    hairline: str = "rgba(255, 255, 255, 22)"
+    hairline_strong: str = "rgba(255, 255, 255, 44)"
     # text
-    text: str = "#EDEFF3"
-    text_soft: str = "#A8AFBA"
-    text_muted: str = "#6E7681"
-    # the only accent: quiet ice blue, active states and one primary action
-    accent: str = "#8AD4FF"
-    accent_soft: str = "rgba(138, 212, 255, 26)"
-    accent_line: str = "rgba(138, 212, 255, 110)"
-    on_accent: str = "#04121B"
+    text: str = "#FFFFFF"
+    text_soft: str = "#C7CDD4"
+    text_muted: str = "#7C848D"
+    # single accent — ice blue bloom
+    accent: str = "#9BE1FF"
+    accent_soft: str = "rgba(155, 225, 255, 26)"
+    accent_line: str = "rgba(155, 225, 255, 130)"
+    on_accent: str = "#021018"
     # semantics
     ok: str = "#6EE7B7"
-    warn: str = "#F5C97A"
-    danger: str = "#FF8A80"
+    warn: str = "#F7CE84"
+    danger: str = "#FF8E86"
     # geometry
-    r_xs: int = 6
-    r_sm: int = 8
-    r_md: int = 12
-    r_lg: int = 16
-    r_xl: int = 22
-    # spacing scale
+    r_xs: int = 8
+    r_sm: int = 10
+    r_md: int = 14
+    r_lg: int = 18
+    r_xl: int = 24
+    # spacing
     s1: int = 4
     s2: int = 8
     s3: int = 12
@@ -57,8 +59,8 @@ class Tokens:
     fs_body: str = "13px"
     fs_lead: str = "15px"
     fs_title: str = "19px"
-    fs_display: str = "28px"
-    # motion (ms)
+    fs_display: str = "30px"
+    # motion
     m_instant: int = 90
     m_fast: int = 140
     m_base: int = 200
@@ -66,3 +68,8 @@ class Tokens:
 
 
 TOKENS = Tokens()
+
+
+def rgba(alpha: int) -> str:
+    """White glass fill with the given 0–255 alpha."""
+    return f"rgba(255, 255, 255, {max(0, min(255, alpha))})"

@@ -1,108 +1,80 @@
-"""Mini-AI window: a small always-on-top assistant for quick questions.
+"""HUD 3 mini assistant: a compact glass card that lives above other windows.
 
-The owner asked for an extra AI window that does not require the main
-application window: it lives above other windows, keeps a short feed and can
-hand a question over to the main chat.
+Jarvis-style quick chat: one small card with the assistant's mark, a short feed,
+suggestion chips and a single glass composer. Enter sends, Esc hides, the card can
+be dragged by its header, and answers can be handed to the main chat.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
-    QTextEdit,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-STYLE = """
-QWidget#miniAiWindow {
-    background: #0E0F12;
-    border: 1px solid rgba(255, 255, 255, 30);
-    border-radius: 18px;
-}
-QLabel#miniAiBrand {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #E8C29E, stop:1 #D9A87C);
-    color: #1A140F;
-    border-radius: 9px;
-    font-size: 14px;
-    font-weight: 800;
-}
-QLabel#miniAiTitle {
-    color: #F7F8F8;
-    font-size: 13px;
-    font-weight: 700;
-}
-QLabel#miniAiStatus {
-    color: #9CA3AF;
-    font-size: 10px;
-    font-weight: 600;
-}
-QLabel#miniAiHint {
-    color: #6F7378;
-    font-size: 10px;
-}
-QTextEdit#miniAiFeed {
-    background: #16171C;
-    color: #F7F8F8;
-    border: 1px solid rgba(255, 255, 255, 18);
-    border-radius: 14px;
-    font-size: 13px;
-    padding: 10px;
-}
-QLineEdit#miniAiInput {
-    background: #1E1F25;
-    color: #F7F8F8;
-    border: 1px solid rgba(255, 255, 255, 22);
-    border-radius: 14px;
-    padding: 10px 14px;
-    font-size: 13px;
-}
-QLineEdit#miniAiInput:focus {
-    border: 1px solid #E8C29E;
-}
-QPushButton#miniAiSend {
-    background: #E8C29E;
-    color: #1B1B19;
-    border: 0;
-    border-radius: 14px;
-    padding: 9px 16px;
-    font-size: 12px;
-    font-weight: 700;
-}
-QPushButton#miniAiSend:hover {
-    background: #F2D3B6;
-}
-QPushButton#miniAiGhost {
-    background: rgba(255, 255, 255, 10);
-    color: #C9CDD2;
-    border: 1px solid rgba(255, 255, 255, 20);
-    border-radius: 10px;
-    padding: 6px 10px;
-    font-size: 11px;
-}
-QPushButton#miniAiGhost:hover {
-    background: rgba(255, 255, 255, 20);
-    color: #F7F8F8;
-}
-"""
+from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
+from hellsaiz_pc_ai.app.hud2.widgets import IconButton, label
 
-WELCOME = (
-    "Я рядом: спроси что угодно, не открывая главное окно.\n"
-    "Enter — отправить, Shift+Enter — перенос, Esc — скрыть."
+WIDTH = 460
+HEIGHT = 560
+RADIUS = 22
+
+SUGGESTIONS = (
+    ("Что умеешь", "что ты умеешь?"),
+    ("Погода", "какая погода?"),
+    ("Открой блокнот", "открой блокнот"),
 )
 
 
-class MiniAiWindow(QWidget):
-    """Frameless quick-ask window with a short feed."""
+class _Bubble(QFrame):
+    """Glass bubble for the mini feed."""
 
-    WINDOW_RADIUS = 18
+    def __init__(self, role: str, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("miniBubbleUser" if role == "user" else "miniBubbleAssistant")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(0)
+        body = QLabel(text)
+        body.setObjectName("miniBubbleUserText" if role == "user" else "miniBubbleText")
+        body.setWordWrap(True)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(body)
+        self.setSizePolicy(self.sizePolicy().horizontalPolicy(), self.sizePolicy().verticalPolicy())
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 14, 14)
+        user = self.objectName().endswith("User")
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+        if user:
+            gradient.setColorAt(0.0, QColor(T.accent))
+            gradient.setColorAt(1.0, QColor("#7FD2F5"))
+        else:
+            gradient.setColorAt(0.0, QColor(255, 255, 255, 20))
+            gradient.setColorAt(1.0, QColor(255, 255, 255, 10))
+        painter.fillPath(path, gradient)
+        if not user:
+            painter.setPen(QPen(QColor(255, 255, 255, 30), 1.0))
+            painter.drawPath(path)
+        painter.end()
+
+
+class MiniAiWindow(QWidget):
+    """Frameless glass quick-ask window."""
 
     def __init__(
         self,
@@ -110,7 +82,7 @@ class MiniAiWindow(QWidget):
         *,
         on_ask: Callable[[str], str] | None = None,
         on_send_main: Callable[[str], None] | None = None,
-        title: str = "AI рядом",
+        title: str = "Hellsaiz",
     ) -> None:
         super().__init__(parent)
         self.setObjectName("miniAiWindow")
@@ -119,121 +91,218 @@ class MiniAiWindow(QWidget):
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
         )
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setMinimumSize(380, 300)
-        self.resize(480, 400)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFixedSize(WIDTH, HEIGHT)
         self._on_ask = on_ask
         self._on_send_main = on_send_main
         self._drag: QPoint | None = None
         self._last_answer = ""
+        self._bubbles: list[QWidget] = []
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setSpacing(10)
 
+        # ---------------------------------------------------------------- header
         header = QHBoxLayout()
-        header.setSpacing(8)
-        brand = QLabel("H")
-        brand.setObjectName("miniAiBrand")
-        brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand.setFixedSize(26, 26)
-        header.addWidget(brand)
+        header.setSpacing(10)
+        self.brand = QLabel("H")
+        self.brand.setObjectName("miniBrand")
+        self.brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.brand.setFixedSize(34, 34)
+        header.addWidget(self.brand)
         title_box = QVBoxLayout()
         title_box.setSpacing(0)
-        title_label = QLabel(title)
-        title_label.setObjectName("miniAiTitle")
-        title_box.addWidget(title_label)
-        self.status = QLabel("локальные ответы и ИИ")
-        self.status.setObjectName("miniAiStatus")
+        name = QLabel(title)
+        name.setObjectName("miniTitle")
+        title_box.addWidget(name)
+        self.status = QLabel("готов помочь")
+        self.status.setObjectName("miniStatus")
         title_box.addWidget(self.status)
         header.addLayout(title_box)
         header.addStretch(1)
-        self.clear_button = QPushButton("Очистить")
-        self.clear_button.setObjectName("miniAiGhost")
-        self.clear_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_button = IconButton("trash", "Очистить", T.text_muted, 30, 15)
         self.clear_button.clicked.connect(self.clear_feed)
         header.addWidget(self.clear_button)
-        close_button = QPushButton("✕")
-        close_button.setObjectName("miniAiGhost")
-        close_button.setFixedSize(28, 26)
-        close_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_button.setToolTip("Скрыть (Esc)")
-        close_button.clicked.connect(self.hide)
-        header.addWidget(close_button)
+        self.close_button = IconButton("close", "Скрыть (Esc)", T.text_muted, 30, 15)
+        self.close_button.clicked.connect(self.hide)
+        header.addWidget(self.close_button)
         layout.addLayout(header)
 
-        self.feed = QTextEdit()
-        self.feed.setObjectName("miniAiFeed")
-        self.feed.setReadOnly(True)
-        layout.addWidget(self.feed, 1)
+        # ---------------------------------------------------------------- feed
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("miniFeedScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        feed_host = QWidget()
+        feed_host.setObjectName("miniFeedHost")
+        self.feed_layout = QVBoxLayout(feed_host)
+        self.feed_layout.setContentsMargins(0, 4, 0, 4)
+        self.feed_layout.setSpacing(8)
+        self.feed_layout.addStretch(1)
+        self.scroll.setWidget(feed_host)
+        layout.addWidget(self.scroll, 1)
 
+        self.empty_hint = label(
+            "Спроси что угодно — окно поверх всех, не отрываясь от работы.",
+            "caption",
+        )
+        self.empty_hint.setWordWrap(True)
+        layout.addWidget(self.empty_hint)
+
+        # welcome block, Jarvis-style, visible until the first message
+        self.welcome = QWidget()
+        welcome_layout = QVBoxLayout(self.welcome)
+        welcome_layout.setContentsMargins(0, 0, 0, 0)
+        welcome_layout.setSpacing(4)
+        greeting = QLabel("Готов к быстрому чату?")
+        greeting.setObjectName("miniGreeting")
+        greeting.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        welcome_layout.addWidget(greeting)
+        greeting_hint = QLabel("Задай вопрос — ответ появится здесь же")
+        greeting_hint.setObjectName("miniGreetingHint")
+        greeting_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        welcome_layout.addWidget(greeting_hint)
+        layout.insertWidget(3, self.welcome)
+
+        # ---------------------------------------------------------------- suggestions
+        self.suggestions = QWidget()
+        suggestions_layout = QVBoxLayout(self.suggestions)
+        suggestions_layout.setContentsMargins(0, 0, 0, 0)
+        suggestions_layout.setSpacing(6)
+        self.chips: list[QPushButton] = []
+        for text, _command in SUGGESTIONS:
+            chip = QPushButton(text)
+            chip.setObjectName("hudSuggestion")
+            chip.setFixedHeight(36)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(
+                lambda _checked=False, value=text: self._use_suggestion(value)
+            )
+            suggestions_layout.addWidget(chip)
+            self.chips.append(chip)
+        layout.addWidget(self.suggestions)
+
+        # ---------------------------------------------------------------- composer
+        composer = QFrame()
+        composer.setObjectName("miniComposer")
+        composer.setFixedHeight(52)
+        composer_row = QHBoxLayout(composer)
+        composer_row.setContentsMargins(12, 8, 8, 8)
+        composer_row.setSpacing(6)
         self.input = QLineEdit()
-        self.input.setObjectName("miniAiInput")
-        self.input.setPlaceholderText("Спроси что угодно…")
+        self.input.setObjectName("miniInput")
+        self.input.setPlaceholderText("Спроси Hellsaiz…")
         self.input.returnPressed.connect(self.ask)
-        layout.addWidget(self.input)
+        composer_row.addWidget(self.input, 1)
+        self.mic_button = IconButton("mic", "Голосовой ввод", T.text_muted, 32, 16)
+        composer_row.addWidget(self.mic_button)
+        self.send_button = IconButton("send", "Отправить (Enter)", T.on_accent, 32, 15)
+        self.send_button.setStyleSheet(
+            f"QToolButton#hudIconButton {{ background: {T.accent}; border-radius: 9px; }}"
+            f"QToolButton#hudIconButton:hover {{ background: #B5EBFF; }}"
+        )
+        self.send_button.clicked.connect(self.ask)
+        composer_row.addWidget(self.send_button)
+        layout.addWidget(composer)
 
-        actions = QHBoxLayout()
-        actions.setSpacing(6)
-        self.hint = QLabel("Ctrl+Shift+Space — открыть · Esc — скрыть")
-        self.hint.setObjectName("miniAiHint")
-        actions.addWidget(self.hint)
-        actions.addStretch(1)
-        to_chat = QPushButton("В чат")
-        to_chat.setObjectName("miniAiGhost")
-        to_chat.setCursor(Qt.CursorShape.PointingHandCursor)
-        to_chat.clicked.connect(self.send_to_main)
-        actions.addWidget(to_chat)
-        send = QPushButton("Спросить")
-        send.setObjectName("miniAiSend")
-        send.setCursor(Qt.CursorShape.PointingHandCursor)
-        send.clicked.connect(self.ask)
-        actions.addWidget(send)
-        layout.addLayout(actions)
+        hint = label("Enter — отправить · Esc — скрыть", "micro")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(hint)
 
-        self.clear_feed()
         self._apply_rounding()
 
+    # ------------------------------------------------------------------ painting
     def _apply_rounding(self) -> None:
-        from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
+        self.setMask(QWidget().mask())  # no-op guard for exotic platforms
 
-        apply_rounded_corners(self, self.WINDOW_RADIUS)
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(rect, RADIUS, RADIUS)
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0.0, QColor(26, 28, 32, 242))
+        gradient.setColorAt(1.0, QColor(10, 11, 13, 246))
+        painter.fillPath(path, gradient)
+        painter.setPen(QPen(QColor(255, 255, 255, 40), 1.0))
+        painter.drawPath(path)
+        # accent bloom in the top-left corner
+        from PySide6.QtGui import QRadialGradient
 
-    def resizeEvent(self, event: Any) -> None:  # noqa: N802 - Qt naming
-        super().resizeEvent(event)
-        self._apply_rounding()
+        bloom = QRadialGradient(rect.left() + 40, rect.top() + 10, rect.width() * 0.7)
+        accent = QColor(T.accent)
+        accent.setAlpha(26)
+        bloom.setColorAt(0.0, accent)
+        bloom.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.fillPath(path, bloom)
+        painter.end()
 
-    # -- behaviour -----------------------------------------------------------
+    # ------------------------------------------------------------------ feed
     def append(self, role: str, text: str) -> None:
-        prefix = "Вы" if role == "user" else "AI"
-        colour = "#E8C29E" if role == "user" else "#8AB4F8"
-        safe = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        self.feed.append(
-            f'<p style="margin:4px 0"><b style="color:{colour}">{prefix}:</b> {safe}</p>'
+        clean = " ".join(str(text or "").split())
+        if not clean:
+            return
+        bubble = _Bubble(role, clean, self.scroll.widget())
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        holder = QWidget()
+        holder.setLayout(row)
+        if role == "user":
+            row.addStretch(1)
+            row.addWidget(bubble)
+        else:
+            row.addWidget(bubble)
+            row.addStretch(1)
+        self.feed_layout.insertWidget(self.feed_layout.count() - 1, holder)
+        self._bubbles.append(holder)
+        self.empty_hint.setVisible(False)
+        self.welcome.setVisible(False)
+        self.suggestions.setVisible(False)
+        QTimer.singleShot(
+            30,
+            lambda: self.scroll.verticalScrollBar().setValue(
+                self.scroll.verticalScrollBar().maximum()
+            ),
         )
 
     def clear_feed(self) -> None:
-        self.feed.clear()
-        self.feed.append(f'<p style="color:#6F7378">{WELCOME}</p>')
+        for widget in self._bubbles:
+            widget.setParent(None)
+            widget.deleteLater()
+        self._bubbles.clear()
         self._last_answer = ""
+        self.empty_hint.setVisible(True)
+        self.welcome.setVisible(True)
+        self.suggestions.setVisible(True)
+
+    def _use_suggestion(self, text: str) -> None:
+        self.input.setText(text)
+        self.input.setFocus()
+        self.ask()
 
     def ask(self) -> None:
         question = self.input.text().strip()
         if not question:
             return
         self.input.clear()
-        if not self._last_answer and not self.feed.toPlainText().strip().startswith("Вы"):
-            self.feed.clear()
         self.append("user", question)
+        self.status.setText("думаю…")
         if self._on_ask is None:
+            self.status.setText("готов помочь")
             self.append("assistant", "Локальный ответ недоступен — открой основной чат.")
             return
-        self.status.setText("думаю…")
         try:
             answer = self._on_ask(question)
         except Exception as exc:  # noqa: BLE001 - never break the mini window
             answer = f"Ошибка: {exc}"
-        self.status.setText("локальные ответы и ИИ")
+        self.status.setText("готов помочь")
         self._last_answer = answer or ""
         self.append("assistant", self._last_answer or "…")
 
@@ -247,7 +316,7 @@ class MiniAiWindow(QWidget):
         screen = self.screen().availableGeometry() if self.screen() else None
         if screen is not None:
             x = screen.center().x() - self.width() // 2
-            y = screen.top() + 80
+            y = screen.top() + max(40, (screen.height() - self.height()) // 3)
             self.move(max(screen.left(), x), max(screen.top(), y))
         self.raise_()
         self.activateWindow()
@@ -259,22 +328,22 @@ class MiniAiWindow(QWidget):
         else:
             self.show_centered()
 
-    # -- frameless drag ------------------------------------------------------
-    def mousePressEvent(self, event: Any) -> None:  # noqa: N802 - Qt naming
-        if event.button() == Qt.MouseButton.LeftButton:
+    # ------------------------------------------------------------------ drag
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        if event.button() == Qt.MouseButton.LeftButton and event.position().y() < 80:
             self._drag = event.globalPosition().toPoint() - self.pos()
         super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event: Any) -> None:  # noqa: N802 - Qt naming
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt naming
         if self._drag is not None and event.buttons() & Qt.MouseButton.LeftButton:
             self.move(event.globalPosition().toPoint() - self._drag)
         super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event: Any) -> None:  # noqa: N802 - Qt naming
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt naming
         self._drag = None
         super().mouseReleaseEvent(event)
 
-    def keyPressEvent(self, event: Any) -> None:  # noqa: N802 - Qt naming
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt naming
         if event.key() == Qt.Key.Key_Escape:
             self.hide()
             return

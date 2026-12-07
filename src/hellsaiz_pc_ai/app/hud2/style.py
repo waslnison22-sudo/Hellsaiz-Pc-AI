@@ -29,7 +29,7 @@ QFrame {{ border: 0; }}
 
 /* ---------------------------------------------------------------- window chrome */
 QWidget#windowTitleBar {{
-    background: {chrome};
+    background: {ground};
     border-bottom: 1px solid {hairline};
 }}
 QLabel#windowTitleBarLabel {{
@@ -55,19 +55,19 @@ QPushButton#windowCloseButton:hover {{ background: {danger}; color: #1A0A0A; }}
 
 /* ---------------------------------------------------------------- shell */
 QFrame#hudRail {{
-    background: {rail};
+    background: {ground};
     border-right: 1px solid {hairline};
 }}
 QFrame#hudSidebar {{
-    background: {sidebar};
+    background: {ground};
     border-right: 1px solid {hairline};
 }}
 QWidget#hudHeader {{
-    background: {chrome};
+    background: {ground};
     border-bottom: 1px solid {hairline};
 }}
 QWidget#hudStatusBar {{
-    background: {chrome};
+    background: {ground};
     border-top: 1px solid {hairline};
 }}
 QPushButton#hudBrandMark {{
@@ -185,19 +185,18 @@ QPushButton#mediaPlayButton {{
 
 /* ---------------------------------------------------------------- surfaces */
 QFrame#hudCard {{
-    background: {surface};
-    border: 1px solid {hairline};
-    border-radius: {r_lg};
+    background: transparent;
+    border: 0;
 }}
 QFrame#dashboardCard, QFrame#card, QFrame#studioPanel, QFrame#studioFooter,
 QFrame#profilePanel, QFrame#capabilitiesPanel, QFrame#errorNotice, QFrame#chatToast {{
-    background: {surface};
+    background: {glass};
     border: 1px solid {hairline};
     border-radius: {r_lg};
 }}
 QFrame#hudCommandBar {{ background: transparent; }}
 QFrame#hudComposer {{
-    background: {surface};
+    background: {glass_strong};
     border: 1px solid {hairline};
     border-radius: {r_lg};
 }}
@@ -399,6 +398,46 @@ QToolButton#companionCard {{
 QToolButton#companionCard:hover {{ background: {surface_high}; color: {text}; }}
 QToolButton#companionCard:checked {{ border-color: {accent_line}; background: {accent_soft}; color: {text}; }}
 QFrame#voicesEmpty {{ background: {surface}; border: 1px dashed {hairline_strong}; border-radius: {r_md}; }}
+
+QLabel#miniBrand {{
+    background: {accent};
+    color: {on_accent};
+    border-radius: {r_sm};
+    font-size: 15px;
+    font-weight: 800;
+}}
+QLabel#miniTitle {{ color: {text}; font-size: {fs_lead}; font-weight: 700; }}
+QLabel#miniStatus {{ color: {text_muted}; font-size: {fs_micro}; font-weight: 600; }}
+QScrollArea#miniFeedScroll {{ background: transparent; border: 0; }}
+QWidget#miniFeedHost {{ background: transparent; }}
+QLabel#miniBubbleText {{ color: {text}; font-size: {fs_body}; }}
+QLabel#miniBubbleUserText {{ color: {on_accent}; font-size: {fs_body}; }}
+QFrame#miniComposer {{
+    background: rgba(255, 255, 255, 16);
+    border: 1px solid {hairline};
+    border-radius: {r_lg};
+}}
+QLineEdit#miniInput {{
+    background: transparent;
+    border: 0;
+    color: {text};
+    font-size: {fs_body};
+    padding: 0;
+}}
+
+QLabel#miniGreeting {{ color: {text}; font-size: 20px; font-weight: 700; }}
+QLabel#miniGreetingHint {{ color: {text_muted}; font-size: {fs_caption}; }}
+QPushButton#hudSuggestion {{
+    background: {glass};
+    border: 1px solid {hairline};
+    border-radius: {r_md};
+    color: {text_soft};
+    text-align: left;
+    padding: 0 14px;
+    font-size: {fs_body};
+    font-weight: 600;
+}}
+QPushButton#hudSuggestion:hover {{ background: {glass_strong}; color: {text}; }}
 
 /* ---------------------------------------------------------------- misc */
 QToolTip {{
