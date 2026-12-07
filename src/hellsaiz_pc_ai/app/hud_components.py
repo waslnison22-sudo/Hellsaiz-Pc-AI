@@ -190,6 +190,15 @@ def fade_in(widget: QWidget, duration: int = 160, delay_ms: int = 0):
     animation.setStartValue(0.0)
     animation.setEndValue(1.0)
     animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def _cleanup() -> None:
+        try:
+            if widget.graphicsEffect() is effect:
+                widget.setGraphicsEffect(None)
+        except RuntimeError:
+            pass
+
+    animation.finished.connect(_cleanup)
     if delay_ms > 0:
         QTimer.singleShot(delay_ms, animation.start)
     else:

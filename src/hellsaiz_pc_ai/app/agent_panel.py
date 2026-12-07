@@ -20,7 +20,6 @@ from hellsaiz_pc_ai.app.agent_tasks import (
     plan_screen_task,
     plan_window_task,
 )
-from hellsaiz_pc_ai.app.rounded import apply_rounded_corners
 from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
 from hellsaiz_pc_ai.tools.window_control import (
     describe_visible_windows,
@@ -83,9 +82,11 @@ class AgentPanel(QDialog):
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setModal(False)
         self.resize(520, 440)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self._on_send_to_chat = on_send_to_chat
         self._run: TaskRun | None = None
-        apply_rounded_corners(self, 16)
+        self._apply_rounding = lambda: None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -133,6 +134,25 @@ class AgentPanel(QDialog):
         self.log.setPlainText(run.render())
         done = sum(1 for step in run.steps if step.status == "готово")
         self.status.setText(f"Шагов готово: {done}/{len(run.steps)}")
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 18, 18)
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0.0, QColor(24, 26, 30, 244))
+        gradient.setColorAt(1.0, QColor(9, 10, 12, 248))
+        painter.fillPath(path, gradient)
+        painter.setPen(QPen(QColor(255, 255, 255, 40), 1.0))
+        painter.drawPath(path)
+        painter.end()
 
     def run_task(self) -> None:
         goal = self.goal_input.text().strip() or "Разобрать, что происходит на экране"

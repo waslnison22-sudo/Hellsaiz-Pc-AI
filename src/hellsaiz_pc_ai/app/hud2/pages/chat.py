@@ -59,16 +59,22 @@ class HudChatPage(QWidget):
         self.setObjectName("hudChatPage")
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 16, 24, 18)
-        root.setSpacing(10)
+        root.setContentsMargins(24, 16, 24, 10)
+        root.setSpacing(8)
 
         # ---------------------------------------------------------------- action row
         top = QHBoxLayout()
-        top.setSpacing(6)
-        self.mode_label = label("Режим:", "micro")
+        top.setSpacing(8)
+        self.mode_label = label("Режим", "micro")
         top.addWidget(self.mode_label)
+        top.addSpacing(2)
         self.ai_button = ai_button
-        self.ai_button.setFixedHeight(26)
+        try:
+            self.ai_button.setObjectName("hudModePill")
+            self.ai_button.setFixedHeight(28)
+            self.ai_button.setMinimumWidth(0)
+        except Exception:  # noqa: BLE001 - keep the legacy toggle usable
+            pass
         top.addWidget(self.ai_button)
         self.stt_button = self._mode_pill("STT", "Распознавание речи включено")
         self.tts_button = self._mode_pill("TTS", "Озвучка ответов включена")
@@ -111,7 +117,7 @@ class HudChatPage(QWidget):
             chip = QPushButton(title)
             chip.setObjectName("hudChip")
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
-            chip.setFixedHeight(26)
+            chip.setFixedHeight(30)
             chip.clicked.connect(
                 lambda _checked=False, value=command: self._insert_command(value)
             )
@@ -157,11 +163,15 @@ class HudChatPage(QWidget):
         self._on_new_chat: Callable[[], None] | None = None
         self._sidebar_widget: QWidget | None = None
 
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self.hint.setVisible(self.height() >= 640)
+
     # ------------------------------------------------------------------ api
     def _mode_pill(self, text: str, tooltip: str) -> QPushButton:
         pill = QPushButton(text)
-        pill.setObjectName("modePill")
-        pill.setFixedHeight(24)
+        pill.setObjectName("hudModePill")
+        pill.setFixedHeight(28)
         pill.setCursor(Qt.CursorShape.PointingHandCursor)
         pill.setToolTip(tooltip)
         return pill

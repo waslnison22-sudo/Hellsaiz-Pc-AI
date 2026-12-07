@@ -364,6 +364,7 @@ class ChatTranscript(QScrollArea):
         outer.addWidget(column_widget, 0)
         outer.addStretch(1)
         self._layout = column  # legacy alias: the messages column
+        column.addStretch(1)
         self.setWidget(container)
 
         self._typing = TypingIndicator()
@@ -390,6 +391,11 @@ class ChatTranscript(QScrollArea):
         self._new_messages_button.clicked.connect(self._jump_to_bottom)
         self.verticalScrollBar().rangeChanged.connect(self._on_range_changed)
         self.verticalScrollBar().valueChanged.connect(self._on_scrolled)
+
+    def _append(self, widget: QWidget) -> None:
+        """Insert before the trailing stretch so rows hug their content."""
+        index = max(0, self._column.count() - 1)
+        self._column.insertWidget(index, widget)
 
     def _designed_column_width(self) -> int:
         """The page already insets the chat, so the column fills the viewport."""
@@ -424,11 +430,11 @@ class ChatTranscript(QScrollArea):
             header = QLabel("Сегодня" if day_label == today else day_label)
             header.setObjectName("chatDayDivider")
             header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._column.addWidget(header)
+            self._append(header)
             divider = QWidget()
             divider.setObjectName("chatDayDividerSpacer")
             divider.setFixedHeight(2)
-            self._column.addWidget(divider)
+            self._append(divider)
 
         # Messenger-style grouping: the first bubble of a minute keeps the time,
         # and a fresh bubble in the same minute takes it over (last message always
@@ -442,8 +448,9 @@ class ChatTranscript(QScrollArea):
         bubble.bubble.setMaximumWidth(self._bubble_max_width())
         self._bubbles.append(bubble)
         self._last_bubble = bubble
-        self._column.addWidget(bubble)
-        self._column.addWidget(self._typing)
+        self._append(bubble)
+        if self._typing.parentWidget() is self._column_widget:
+            self._append(self._typing)
         self._trim_overflow()
         self._animate_appear(bubble)
         if self._greeting_overlay.isVisible():

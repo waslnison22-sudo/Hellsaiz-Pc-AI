@@ -80,6 +80,8 @@ class HomePage(QWidget):
             ("Скриншот", "expand"),
         ):
             chip_button = GhostButton(text, icon_name)
+            chip_button.setObjectName("hudChip")
+            chip_button.setFixedHeight(30)
             chip_button.clicked.connect(
                 lambda _checked=False, value=text: self._emit_command(value)
             )
@@ -180,7 +182,8 @@ class HomePage(QWidget):
                 widget.setParent(None)
         for text in items[:5]:
             button = GhostButton(str(text), "history")
-            button.setFixedHeight(28)
+            button.setObjectName("hudChip")
+            button.setFixedHeight(30)
             button.clicked.connect(
                 lambda _checked=False, value=str(text): self._emit_command(value)
             )
@@ -341,6 +344,8 @@ class HomePage(QWidget):
             ("Настройки", "settings"),
         ):
             button = GhostButton(text, "chevron-right")
+            button.setObjectName("hudActionRow")
+            button.setFixedHeight(34)
             button.clicked.connect(
                 lambda _checked=False, target=page: self._on_open_page and self._on_open_page(target)
             )

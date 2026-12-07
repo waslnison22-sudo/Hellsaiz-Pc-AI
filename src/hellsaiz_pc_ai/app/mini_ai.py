@@ -107,10 +107,10 @@ class MiniAiWindow(QWidget):
         # ---------------------------------------------------------------- header
         header = QHBoxLayout()
         header.setSpacing(10)
-        self.brand = QLabel("H")
+        from hellsaiz_pc_ai.app.hud2.brand import BrandMark
+
+        self.brand = BrandMark(34)
         self.brand.setObjectName("miniBrand")
-        self.brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.brand.setFixedSize(34, 34)
         header.addWidget(self.brand)
         title_box = QVBoxLayout()
         title_box.setSpacing(0)

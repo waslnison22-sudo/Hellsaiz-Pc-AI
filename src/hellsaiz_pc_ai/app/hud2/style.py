@@ -145,16 +145,58 @@ QPushButton#hudGhostButton {{
 QPushButton#hudGhostButton:hover {{ background: {surface}; color: {text}; }}
 QToolButton#hudIconButton {{ background: transparent; border: 0; border-radius: {r_xs}; }}
 QToolButton#hudIconButton:hover {{ background: {surface_high}; }}
-QPushButton#hudChip {{
-    background: {surface};
-    border: 1px solid {hairline};
-    border-radius: {r_md};
+QPushButton#hudActionRow {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
     color: {text_soft};
-    padding: 2px 11px;
-    font-size: {fs_caption};
+    text-align: left;
+    padding: 0 10px;
+    min-height: 34px;
+    max-height: 34px;
+    font-size: 12px;
     font-weight: 600;
 }}
-QPushButton#hudChip:hover {{ background: {surface_high}; color: {text}; border-color: {hairline_strong}; }}
+QPushButton#hudActionRow:hover {{
+    background: {glass};
+    border-color: {hairline};
+    color: {text};
+}}
+QPushButton#hudChip {{
+    background: {glass};
+    border: 1px solid {hairline};
+    border-radius: 15px;
+    color: {text_soft};
+    padding: 0 14px;
+    min-height: 30px;
+    max-height: 30px;
+    font-size: 12px;
+    font-weight: 600;
+}}
+QPushButton#hudChip:hover {{
+    background: {glass_strong};
+    color: {text};
+    border-color: {hairline_strong};
+}}
+QPushButton#hudChip:checked {{ background: {accent_soft}; border-color: {accent_line}; color: {accent}; }}
+QPushButton#hudModePill {{
+    background: transparent;
+    border: 1px solid {hairline};
+    border-radius: 14px;
+    color: {text_soft};
+    padding: 0 12px;
+    min-height: 28px;
+    max-height: 28px;
+    font-size: 12px;
+    font-weight: 600;
+}}
+QPushButton#hudModePill:hover {{ background: {glass}; color: {text}; border-color: {hairline_strong}; }}
+QPushButton#hudModePill:checked {{
+    background: {accent_soft};
+    border-color: {accent_line};
+    color: {accent};
+}}
+QPushButton#hudModePill:disabled {{ color: {text_muted}; border-color: {hairline}; }}
 QPushButton#navPill {{
     background: transparent;
     color: {text_soft};

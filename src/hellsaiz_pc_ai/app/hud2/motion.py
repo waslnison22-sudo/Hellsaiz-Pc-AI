@@ -42,6 +42,17 @@ def fade(widget: QWidget, start: float = 0.0, end: float = 1.0, duration: int = 
     animation.setEndValue(end)
     animation.setEasingCurve(EASE)
     animation.start()
+
+    def _cleanup() -> None:
+        # A lingering opacity effect on a parent breaks every nested widget
+        # effect (drop shadows on bubbles), which made messages look empty.
+        try:
+            if widget.graphicsEffect() is effect:
+                widget.setGraphicsEffect(None)
+        except RuntimeError:
+            pass
+
+    animation.finished.connect(_cleanup)
     return animation
 
 
