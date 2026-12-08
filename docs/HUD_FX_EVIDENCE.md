@@ -88,12 +88,35 @@
 - новых: 75 по плагинному слою и HUD FX + 16 по карточке музыки;
 - ruff: чисто (E, F, B);
 - плагинный слой и HUD FX импортируются без PySide6 (проверка в отдельном
-  процессе с `sys.modules['PySide6'] = None`);
+  процессе с `sys.modules['PySide6'] = None` — 630 passed, 80 skipped, 0 ошибок
+  сбора);
 - правило «страница с дочерними эффектами не фейдится» закреплено тестом,
   который считает предупреждения `Painter not active` (их 0).
 
-`QThread: Destroyed while thread is still running` в конце прогона существует и
-в baseline (проверено на чистом worktree) — это не регрессия.
+CI (GitHub Actions, run 745, коммит `bdc5f67`): зелёные **обе** ОС и обе версии
+Python — ubuntu 3.11/3.12 (core-linux) и windows 3.11/3.12 (full-windows), плюс
+job `Windows executable package` (PyInstaller onedir + launcher + updater + Inno
+Setup, 5.5 мин). Для этого пришлось починить три вещи, которые ломали прогон
+ещё до тестов:
+
+1. **Linux-сбор тестов.** Шесть модулей импортировали Qt на уровне модуля.
+   `pytest.importorskip` не спасает: модуль `PySide6.QtWidgets` существует, но
+   падает при загрузке с `ImportError: libEGL.so.1`. Теперь импорты Qt обёрнуты
+   в `try/except Exception` + `pytest.skip(allow_module_level=True)`, а тесты
+   чистой логики (карточка музыки) импортируют Qt лениво внутри фикстуры и
+   выполняются на Linux.
+2. **Выход процесса.** Windows-джоб печатал «780 passed» и падал с кодом 1:
+   после саммари Python завершался с `0xC0000409`, потому что `QThread`
+   уничтожался запущенным (`MediaPollThread` у страницы-дашборда). `conftest.py`
+   теперь останавливает и джойнит все живые `QThread` по завершении сессии.
+   Полный прогон локально: было `exit=-1073740791`, стало `exit=0`.
+3. **stderr в pwsh-шагах.** GitHub запускает pwsh с `ErrorActionPreference=Stop`,
+   поэтому одна строка Qt на stderr через `2>&1 | Tee-Object` роняла шаг при
+   полностью зелёных тестах. Шаг пишет вывод в файл (`*>`), затем печатает хвост;
+   при падении хвост публикуется как аннотации — читается без токена.
+
+`QThread: Destroyed while thread is still running` больше не появляется в конце
+прогона.
 
 ## 4. Как воспроизвести
 
