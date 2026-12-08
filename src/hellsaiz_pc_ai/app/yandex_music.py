@@ -12,8 +12,12 @@ import ctypes
 import logging
 import os
 import sys
+import time
 from dataclasses import dataclass
 from typing import Any
+
+from hellsaiz_pc_ai.app import media_state
+from hellsaiz_pc_ai.app.media_state import MediaPollResult
 
 YANDEX_MUSIC_TITLES = ("яндекс музыка", "yandex music", "yandex.music")
 PLAYER_SUFFIXES = ("—", " - ", "|")
@@ -267,6 +271,18 @@ class MediaSession:
     def has_track(self) -> bool:
         return bool(self.title.strip())
 
+    @property
+    def is_playing(self) -> bool:
+        return media_state.is_playing(self.status)
+
+    @property
+    def is_paused(self) -> bool:
+        return media_state.is_paused(self.status)
+
+    @property
+    def playback_label(self) -> str:
+        return media_state.playback_label(self.status)
+
     def clean_artist(self) -> str:
         """Drop repeated names: "The Beatles, The Beatles" -> "The Beatles"."""
         seen: list[str] = []
@@ -285,23 +301,92 @@ class MediaSession:
         return self.title
 
 
-PLAYBACK_STATES = {
-    1: "закрыто",
-    2: "открыто",
-    3: "меняется",
-    4: "пауза",
-    5: "играет",
-    6: "стоп",
-}
+PLAYBACK_STATES = dict(media_state.PLAYBACK_LABELS)
 
 
 def playback_state_name(raw: object) -> str:
-    """Map a MediaPlaybackStatus value to a Russian label."""
+    """Map a MediaPlaybackStatus value to a Russian label.
+
+    Values follow the WinRT enum: 4 is Playing, 5 is Paused. The mapping lives in
+    ``app.media_state`` and is covered by tests.
+    """
+    return media_state.playback_label(raw)
+
+
+# ------------------------------------------------------------------ artwork
+#: Covers are up to a few megabytes; reading them on every 2.5 s poll would be
+#: wasteful, so the last good cover is cached per track and a missing thumbnail
+#: is retried at most once per interval.
+MAX_ARTWORK_BYTES = 8 * 1024 * 1024
+ARTWORK_RETRY_SECONDS = 20.0
+_artwork_cache: dict[tuple[str, str, str], bytes] = {}
+_artwork_attempts: dict[tuple[str, str, str], float] = {}
+
+
+def media_key(app: object, title: object, artist: object) -> tuple[str, str, str]:
+    """Cache key for one logical track."""
+    return (
+        str(app or "").strip().casefold(),
+        str(title or "").strip().casefold(),
+        str(artist or "").strip().casefold(),
+    )
+
+
+def cached_artwork(key: tuple[str, str, str]) -> bytes:
+    return _artwork_cache.get(key, b"")
+
+
+def artwork_retry_due(key: tuple[str, str, str], now: float | None = None) -> bool:
+    moment = time.monotonic() if now is None else float(now)
+    previous = _artwork_attempts.get(key)
+    return previous is None or (moment - previous) >= ARTWORK_RETRY_SECONDS
+
+
+def mark_artwork_attempt(key: tuple[str, str, str], now: float | None = None) -> None:
+    _artwork_attempts[key] = time.monotonic() if now is None else float(now)
+
+
+def remember_artwork(key: tuple[str, str, str], data: bytes | None) -> bytes:
+    if data:
+        _artwork_cache[key] = bytes(data)
+        return _artwork_cache[key]
+    return b""
+
+
+def clear_artwork_cache() -> None:
+    _artwork_cache.clear()
+    _artwork_attempts.clear()
+
+
+async def _read_thumbnail(thumbnail: Any) -> bytes:
+    """Decode the SMTC thumbnail into PNG/JPEG bytes; b"" when unavailable."""
+    if thumbnail is None:
+        return b""
+    from winrt.windows.storage.streams import DataReader
+
+    stream = None
+    reader = None
     try:
-        value = int(raw)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return "неизвестно"
-    return PLAYBACK_STATES.get(value, "неизвестно")
+        stream = await thumbnail.open_read_async()
+        size = int(stream.size)
+        if not 0 < size <= MAX_ARTWORK_BYTES:
+            return b""
+        reader = DataReader(stream)
+        await reader.load_async(size)
+        buffer = bytearray(size)
+        reader.read_bytes(buffer)
+        return bytes(buffer)
+    except Exception:  # noqa: BLE001 - artwork is a nice-to-have
+        logging.debug("Artwork read failed", exc_info=True)
+        return b""
+    finally:
+        for handle in (reader, stream):
+            close = getattr(handle, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:  # noqa: BLE001 - closing is best effort
+                    pass
 
 
 def _session_snapshot() -> MediaSession | None:
@@ -340,25 +425,20 @@ def _session_snapshot() -> MediaSession | None:
         except Exception:  # noqa: BLE001 - timeline is optional
             logging.debug("Timeline read failed", exc_info=True)
         artwork = b""
-        thumbnail = getattr(info, "thumbnail", None)
-        if thumbnail is not None:
-            try:
-                from winrt.windows.storage.streams import DataReader
-
-                stream = await thumbnail.open_read_async()
-                size = int(stream.size)
-                if 0 < size <= 8 * 1024 * 1024:
-                    reader = DataReader(stream)
-                    await reader.load_async(size)
-                    buffer = bytearray(size)
-                    reader.read_bytes(buffer)
-                    artwork = bytes(buffer)
-            except Exception:  # noqa: BLE001 - artwork is a nice-to-have
-                logging.debug("Artwork read failed", exc_info=True)
+        title = str(info.title or "")
+        artist = str(info.artist or "")
+        key = media_key(app, title, artist)
+        if title.strip():
+            artwork = cached_artwork(key)
+            if not artwork and artwork_retry_due(key):
+                mark_artwork_attempt(key)
+                artwork = remember_artwork(
+                    key, await _read_thumbnail(getattr(info, "thumbnail", None))
+                )
         return MediaSession(
             app=app,
-            title=str(info.title or ""),
-            artist=str(info.artist or ""),
+            title=title,
+            artist=artist,
             album=str(info.album_title or ""),
             status=status,
             artwork=artwork,
@@ -368,16 +448,32 @@ def _session_snapshot() -> MediaSession | None:
 
     try:
         return asyncio.run(read())
-    except Exception:  # noqa: BLE001 - COM/WinRT failures must not break the card
+    except Exception as error:  # noqa: BLE001 - COM/WinRT failures surface as "read failed"
+        raise MediaSessionError(str(error)) from error
+
+
+class MediaSessionError(RuntimeError):
+    """The SMTC read itself failed (as opposed to "no session")."""
+
+
+def media_session_result() -> MediaPollResult:
+    """One snapshot plus whether the read succeeded.
+
+    The poll thread uses ``ok`` to decide between "player closed" (reset the card)
+    and "transient COM hiccup" (keep the previous snapshot for a few polls).
+    """
+    if os.name != "nt":
+        return MediaPollResult(None, True)
+    try:
+        return MediaPollResult(_session_snapshot(), True)
+    except MediaSessionError:
         logging.debug("Media session read failed", exc_info=True)
-        return None
+        return MediaPollResult(None, False)
 
 
 def media_session() -> MediaSession | None:
     """Current Yandex Music media session, if the system exposes one."""
-    if os.name != "nt":
-        return None
-    return _session_snapshot()
+    return media_session_result().session
 
 
 # ---------------------------------------------------------------- controls

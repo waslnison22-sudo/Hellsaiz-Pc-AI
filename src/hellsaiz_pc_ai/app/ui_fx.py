@@ -14,6 +14,8 @@ from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QS
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from hellsaiz_pc_ai.app import fx_bridge
+
 HOVER_DURATION_MS = 120
 PRESS_DURATION_MS = 80
 COLLAPSE_DURATION_MS = 160
@@ -22,7 +24,11 @@ FAST_PULSE_DURATION_MS = 900
 
 
 def reduce_motion() -> bool:
-    """Return True when the OS asks applications to minimise motion."""
+    """Return True when motion should be minimised (plugin, env or OS setting)."""
+    provider = fx_bridge.get_provider()
+    if provider is not None:
+        return fx_bridge.reduce_motion()
+    # Kept for the pre-plugin path and for tests that monkeypatch this name.
     instance = QGuiApplication.instance()
     if instance is None:
         return False
@@ -37,6 +43,19 @@ def reduce_motion() -> bool:
         return bool(accessor())
     except (RuntimeError, TypeError):
         return False
+
+
+def hover_duration_ms(default: int = HOVER_DURATION_MS) -> int:
+    """Hover timing comes from the effect scheduler when it is running."""
+    if fx_bridge.get_provider() is None:
+        return int(default)
+    return max(0, int(fx_bridge.duration("hover.in")))
+
+
+def press_duration_ms(default: int = PRESS_DURATION_MS) -> int:
+    if fx_bridge.get_provider() is None:
+        return int(default)
+    return max(0, int(fx_bridge.duration("press")))
 
 
 def animations_enabled(widget: QWidget | None = None) -> bool:
@@ -93,10 +112,12 @@ class ButtonFx(QObject):
             f"background-color: rgba({color.red()}, {color.green()}, {color.blue()}, {color.alpha()});"
         )
 
-    def _animate_to(self, color: QColor, duration: int = HOVER_DURATION_MS) -> None:
+    def _animate_to(self, color: QColor, duration: int = 0) -> None:
         if getattr(self, "widget", None) is None:
             return
-        if not animations_enabled(self.widget):
+        if duration <= 0:
+            duration = hover_duration_ms()
+        if not animations_enabled(self.widget) or duration <= 0:
             self._animation.stop()
             self._target = color
             self._apply(color)
@@ -120,9 +141,9 @@ class ButtonFx(QObject):
             elif event.type() == QEvent.Type.Leave:
                 self._restore()
             elif event.type() == QEvent.Type.MouseButtonPress:
-                self._animate_to(self.pressed_color, PRESS_DURATION_MS)
+                self._animate_to(self.pressed_color, press_duration_ms())
             elif event.type() == QEvent.Type.MouseButtonRelease:
-                self._animate_to(self.hover_color, PRESS_DURATION_MS)
+                self._animate_to(self.hover_color, press_duration_ms())
             elif event.type() == QEvent.Type.Hide:
                 self._animation.stop()
         return False

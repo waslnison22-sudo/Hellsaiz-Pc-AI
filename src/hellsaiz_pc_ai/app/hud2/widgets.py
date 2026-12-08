@@ -9,9 +9,9 @@ from __future__ import annotations
 
 
 from PySide6.QtCore import (
+    Property,
     QEvent,
     QPointF,
-    QPropertyAnimation,
     QRectF,
     QSize,
     Qt,
@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
     QRadialGradient,
 )
 from PySide6.QtWidgets import (
@@ -37,6 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hellsaiz_pc_ai.app import fx_bridge
 from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2 import motion
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
@@ -85,6 +87,7 @@ class Card(QFrame):
         self._hoverable = hoverable or interactive
         self._hover = 0.0
         self._hover_anim = None
+        self._fx_key = f"{id(self):x}"
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.body = QVBoxLayout(self)
         self.body.setContentsMargins(padding, padding, padding, padding)
@@ -97,16 +100,20 @@ class Card(QFrame):
     # hover fades the surface toward surface_high instead of jumping
     def _animate_hover(self, target: float) -> None:
         if motion.reduce_motion():
-            self._hover = target
-            self.update()
+            self.set_hover(target)
             return
-        animation = QPropertyAnimation(self, b"hoverLevel", self)
-        animation.setDuration(motion.FAST)
-        animation.setStartValue(self._hover)
-        animation.setEndValue(target)
-        animation.setEasingCurve(motion.EASE)
-        animation.start()
-        self._hover_anim = animation
+        effect = "hover.in" if target > self._hover else "hover.out"
+        if fx_bridge.animate_property(
+            f"fx.hover:{self._fx_key}",
+            effect,
+            self,
+            b"hoverLevel",
+            self._hover,
+            target,
+            context="hover",
+        ):
+            return
+        self.set_hover(target)
 
     def get_hover(self) -> float:  # for the animation property
         return self._hover
@@ -115,7 +122,7 @@ class Card(QFrame):
         self._hover = max(0.0, min(1.0, float(value)))
         self.update()
 
-    hoverLevel = property(get_hover, set_hover)  # noqa: N815 - Qt property
+    hoverLevel = Property(float, get_hover, set_hover)  # noqa: N815 - Qt property
 
     def enterEvent(self, event: QEvent) -> None:  # noqa: N802
         if self._hoverable:
@@ -415,6 +422,138 @@ def chip(text: str, parent: QWidget | None = None) -> QPushButton:
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setFixedHeight(26)
     return button
+
+
+class PulseArt(QWidget):
+    """Album artwork with a soft beat halo in the cover's dominant colour.
+
+    The beat phase comes from the effect layer's shared heartbeat: with HUD FX
+    off the cover simply stays still, and the widget never owns a timer.
+    """
+
+    def __init__(self, size: int = 64, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudPulseArt")
+        self._size = int(size)
+        self.setFixedSize(self._size, self._size)
+        self._art = QPixmap()
+        self._colour = QColor(T.accent)
+        self._phase = 0.0
+        self._playing = False
+        self._tick_key = f"pulse:{id(self):x}"
+        self._running = False
+
+    # -- data ---------------------------------------------------------------
+    def set_artwork(self, artwork: bytes | None) -> None:
+        pixmap = QPixmap()
+        if artwork and pixmap.loadFromData(bytes(artwork)):
+            inner = max(16, self._size - 8)
+            scaled = pixmap.scaled(
+                inner,
+                inner,
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            canvas = QPixmap(inner, inner)
+            canvas.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(canvas)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            path = QPainterPath()
+            path.addRoundedRect(0, 0, inner, inner, 10, 10)
+            painter.setClipPath(path)
+            painter.drawPixmap(
+                (inner - scaled.width()) // 2, (inner - scaled.height()) // 2, scaled
+            )
+            painter.end()
+            self._art = canvas
+            self._colour = self._dominant_colour(pixmap)
+        else:
+            self._art = QPixmap()
+            self._colour = QColor(T.accent)
+        self.update()
+
+    @staticmethod
+    def _dominant_colour(pixmap: QPixmap) -> QColor:
+        image = pixmap.toImage().scaled(
+            1, 1, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
+        return QColor(image.pixel(0, 0))
+
+    def set_playing(self, playing: bool) -> None:
+        playing = bool(playing)
+        if playing == self._playing:
+            self.update()
+            return
+        self._playing = playing
+        if playing:
+            self._start()
+        else:
+            self._stop()
+            self._phase = 0.0
+        self.update()
+
+    def is_playing(self) -> bool:
+        return self._playing
+
+    # -- heartbeat ----------------------------------------------------------
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        if self._playing:
+            self._start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().hideEvent(event)
+        self._stop()
+
+    def _start(self) -> None:
+        if self._running or not self._playing or motion.reduce_motion():
+            return
+        if fx_bridge.tick_subscribe(self._tick_key, self._advance, interval_ms=60):
+            self._running = True
+
+    def _stop(self) -> None:
+        self._running = False
+        fx_bridge.tick_unsubscribe(self._tick_key)
+
+    def _advance(self) -> None:
+        self._phase = (self._phase + 0.16) % 6.28318
+        self.update(self.rect())
+
+    # -- painting -----------------------------------------------------------
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        import math
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect())
+        if self._playing:
+            pulse = (math.sin(self._phase) + 1.0) / 2.0
+            for index, alpha in ((0, 64), (1, 38), (2, 20)):
+                inset = 0.5 + index * 2.0 + (1.0 - pulse) * 1.5
+                halo = QColor(self._colour)
+                halo.setAlpha(int(alpha * (0.5 + 0.5 * pulse)))
+                painter.setBrush(halo)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), 12, 12)
+        inner = rect.adjusted(4, 4, -4, -4)
+        if not self._art.isNull():
+            painter.drawPixmap(inner.toRect(), self._art)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(T.surface_high))
+            painter.drawRoundedRect(inner, 10, 10)
+            painter.setPen(QColor(T.text_muted))
+            font = painter.font()
+            font.setPixelSize(18)
+            painter.setFont(font)
+            painter.drawText(inner, Qt.AlignmentFlag.AlignCenter, "♪")
+        if self._playing:
+            ring = QColor(self._colour)
+            ring.setAlpha(150)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(ring, 1.0))
+            painter.drawRoundedRect(inner, 10, 10)
+        painter.end()
 
 
 class StatusDot(QWidget):

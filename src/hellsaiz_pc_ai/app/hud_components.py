@@ -18,7 +18,6 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
-    QGraphicsOpacityEffect,
     QLabel,
     QPushButton,
     QStackedWidget,
@@ -181,26 +180,20 @@ def has_child_effects(widget: QWidget) -> bool:
 
 
 def fade_in(widget: QWidget, duration: int = 160, delay_ms: int = 0):
-    """Fade a widget in; safe for repeated calls."""
-    effect = QGraphicsOpacityEffect(widget)
-    effect.setOpacity(0.0)
-    widget.setGraphicsEffect(effect)
-    animation = QPropertyAnimation(effect, b"opacity", widget)
-    animation.setDuration(duration)
-    animation.setStartValue(0.0)
-    animation.setEndValue(1.0)
-    animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+    """Fade a widget in through the effect layer.
 
-    def _cleanup() -> None:
-        try:
-            if widget.graphicsEffect() is effect:
-                widget.setGraphicsEffect(None)
-        except RuntimeError:
-            pass
+    The old implementation owned a ``QGraphicsOpacityEffect`` on the page. Fading
+    now belongs to HUD FX, which knows to skip pages that contain child effects.
+    """
+    from hellsaiz_pc_ai.app import fx_bridge
 
-    animation.finished.connect(lambda: QTimer.singleShot(0, _cleanup))
+    if widget is None:
+        return None
     if delay_ms > 0:
-        QTimer.singleShot(delay_ms, animation.start)
-    else:
-        animation.start()
-    return animation
+        QTimer.singleShot(int(delay_ms), lambda: fade_in(widget, duration))
+        return None
+    key = f"pagefade:{id(widget):x}"
+    if fx_bridge.fade(widget, key, effect="page.enter", start=0.0, end=1.0,
+                      context="pagefader"):
+        return key
+    return None

@@ -28,3 +28,7 @@ logs/
 .venv-build/
 *.spec
 
+
+# HUD FX evidence frames are reproducible with scripts/fx_frames.py
+sources/plugin_hud_frames/
+

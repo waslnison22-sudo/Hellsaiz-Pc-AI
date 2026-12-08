@@ -6,18 +6,22 @@ read as "content is coming" instead of an empty card or a jumping spinner.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from hellsaiz_pc_ai.app import design
+from hellsaiz_pc_ai.app import design, fx_bridge
 from hellsaiz_pc_ai.app.motion import reduce_motion
 
 FRAME_MS = 40
 
 
 class SkeletonBlock(QWidget):
-    """A rounded placeholder that sweeps a highlight across its surface."""
+    """A rounded placeholder that sweeps a highlight across its surface.
+
+    The shimmer phase is advanced by the effect layer's shared heartbeat, so the
+    whole interface has one repaint clock instead of one timer per placeholder.
+    """
 
     def __init__(self, height: int = 14, radius: int = 8, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -25,16 +29,21 @@ class SkeletonBlock(QWidget):
         self.setMinimumWidth(24)
         self._radius = int(radius)
         self._phase = 0.0
-        self._timer = QTimer(self)
-        self._timer.setInterval(FRAME_MS)
-        self._timer.timeout.connect(self._tick)
+        self._tick_key = f"skeleton:{id(self):x}"
+        self._running = False
 
     def start(self) -> None:
-        if not reduce_motion() and not self._timer.isActive():
-            self._timer.start()
+        if reduce_motion() or self._running:
+            return
+        if fx_bridge.tick_subscribe(self._tick_key, self._advance, interval_ms=FRAME_MS):
+            self._running = True
 
     def stop(self) -> None:
-        self._timer.stop()
+        self._running = False
+        fx_bridge.tick_unsubscribe(self._tick_key)
+
+    def is_running(self) -> bool:
+        return self._running
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
@@ -44,9 +53,9 @@ class SkeletonBlock(QWidget):
         super().hideEvent(event)
         self.stop()
 
-    def _tick(self) -> None:
+    def _advance(self) -> None:
         self._phase = (self._phase + 0.035) % 1.0
-        self.update()
+        self.update(self.rect())
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
         theme = design.active_theme()

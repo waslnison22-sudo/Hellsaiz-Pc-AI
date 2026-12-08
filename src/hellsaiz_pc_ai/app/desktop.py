@@ -75,6 +75,8 @@ from hellsaiz_pc_ai.app.file_access import (
     save_file_access_settings,
 )
 from hellsaiz_pc_ai.app.shortcuts import ensure_desktop_shortcut
+from hellsaiz_pc_ai.app import fx_bridge
+from hellsaiz_pc_ai.app.plugin_runtime import runtime as plugin_runtime
 from hellsaiz_pc_ai.app.single_instance import SingleInstanceLock
 from hellsaiz_pc_ai.speech.voice_library import list_installed_voices
 from hellsaiz_pc_ai.speech.piper import PiperSynthesizer
@@ -979,6 +981,10 @@ def main() -> int:
     def set_chat_status(state: str) -> None:
         chat_header_status.setText(state)
         chat_status_bar.set_state(state)
+        try:
+            plugin_runtime().events.emit("chat_status", state)
+        except Exception:  # noqa: BLE001 - status display must not depend on plugins
+            logging.debug("plugin event bus unavailable", exc_info=True)
 
     capabilities_panel = QFrame()
     capabilities_panel.setObjectName("profilePanel")
@@ -1042,6 +1048,16 @@ def main() -> int:
     transcript = ChatTranscript()
     home_layout.addWidget(transcript, 1)
     toast = Toast(home_page)
+
+    def notify_user(message: str, level: str = "info") -> None:
+        """One place for short notices: HUD FX toasts first, legacy toast after."""
+        if fx_bridge.notify(message, level=level):
+            return
+        try:
+            toast.show_message(message)
+        except (AttributeError, RuntimeError):
+            logging.debug("legacy toast unavailable", exc_info=True)
+
     try:
         transcript.load_messages(store.recent_messages(100))
     except Exception:  # noqa: BLE001 - history must never block startup
@@ -1091,9 +1107,9 @@ def main() -> int:
         except (OSError, ValueError):
             logging.exception("Could not clear the chat history")
         set_chat_status("Готов")
-        toast.show_message(f"Чат очищен: удалено сообщений {len(removed)}")
+        notify_user(f"Чат очищен: удалено сообщений {len(removed)}")
 
-    transcript.copied.connect(lambda _text: toast.show_message("Скопировано"))
+    transcript.copied.connect(lambda _text: notify_user("Скопировано"))
     clear_button.clicked.connect(clear_chat)
 
     profile_panel = QFrame()
@@ -1286,7 +1302,7 @@ def main() -> int:
                 router.stop()
                 stopped = True
         mute_speech_button.hide()
-        toast.show_message("Озвучка выключена" if stopped else "Сейчас нечего озвучивать")
+        notify_user("Озвучка выключена" if stopped else "Сейчас нечего озвучивать")
 
     mute_speech_button.clicked.connect(stop_speech_playback)
 
@@ -3002,6 +3018,12 @@ def main() -> int:
     updates_tab_page, updates_tab_layout = _settings_tab("Обновления")
     diagnostics_tab_page, diagnostics_tab_layout = _settings_tab("Диагностика")
     provider_tab_page, provider_tab_layout = _settings_tab("ИИ-провайдер")
+    plugins_tab_page, plugins_tab_layout = _settings_tab("Плагины")
+
+    from hellsaiz_pc_ai.app.plugins_panel import PluginsPanel
+
+    plugins_panel = PluginsPanel()
+    plugins_tab_layout.addWidget(plugins_panel, 1)
     provider_title = QLabel("DeepSeek")
     provider_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
     provider_tab_layout.addWidget(provider_title)
@@ -4741,6 +4763,17 @@ def main() -> int:
         )
     top_bar.setVisible(False)
 
+    # The plugin layer starts once every page host exists, but only after the
+    # window is on screen: plugin imports and discovery must not delay the first
+    # paint. A broken plugin directory is logged and never blocks the shell.
+    def _start_plugins() -> None:
+        try:
+            plugin_runtime().bootstrap(window=window, shell=hud_shell)
+        except Exception:  # noqa: BLE001 - plugins are optional
+            logging.exception("plugin layer bootstrap failed")
+
+    QTimer.singleShot(0, _start_plugins)
+
     root_layout.addWidget(wallpaper_layer)
     root_layout.addWidget(shell)
     root_layout.setCurrentIndex(1)
@@ -4911,6 +4944,7 @@ def main() -> int:
                     chip.setObjectName("weatherForecastChip")
                     hud_home.weather_chips_row.addWidget(chip)
                 hud_home.weather_chips_row.addStretch(1)
+                hud_home.set_weather_loading(False)
             except Exception:  # noqa: BLE001 - weather is decorative
                 logging.debug("hud weather update failed", exc_info=True)
 
@@ -4921,6 +4955,7 @@ def main() -> int:
                 hud_home.weather_condition.setText("нет сети")
                 hud_home.weather_details.setText(message or "проверь соединение")
                 hud_home.weather_updated.setText("")
+                hud_home.set_weather_loading(False)
             except Exception:  # noqa: BLE001 - decorative
                 logging.debug("hud weather error state failed", exc_info=True)
 
@@ -4940,6 +4975,7 @@ def main() -> int:
 
         def hud_weather_refresh() -> None:
             try:
+                hud_home.set_weather_loading(True)
                 hud_weather_worker.start() if not hud_weather_worker.isRunning() else None
             except RuntimeError:
                 pass
@@ -4958,33 +4994,10 @@ def main() -> int:
         hud_media_thread.setObjectName("hud_media_poll")
 
         def hud_media_update(session) -> None:
+            # All card logic lives on the page (app/hud2/pages/home.py:set_media):
+            # status mapping, artwork cache, progress ticking, pause/play icon.
             try:
-                from hellsaiz_pc_ai.app.hud2.icons import icon as hud_icon
-
-                if session is None or not getattr(session, "has_track", False):
-                    hud_home.music_state.setText("не запущена")
-                    hud_home.track_title.setText("Плеер не запущен")
-                    hud_home.track_artist.setText("Открой Яндекс Музыку")
-                    hud_home.play_button.setIcon(hud_icon("play", "#EDEFF3", 14))
-                    return
-                hud_home.music_state.setText(session.status or "—")
-                hud_home.track_title.setText(session.display_line())
-                hud_home.track_artist.setText(session.clean_artist() or session.app)
-                hud_home.play_button.setIcon(
-                    hud_icon("pause" if session.status == "играет" else "play", "#EDEFF3", 14)
-                )
-                progress = getattr(hud_home, "music_progress", None)
-                if progress is not None:
-                    duration = float(getattr(session, "duration_seconds", 0) or 0)
-                    position = float(getattr(session, "position_seconds", 0) or 0)
-                    if duration > 0:
-                        progress.set_progress(max(0.0, min(1.0, position / duration)))
-                        hud_home.music_elapsed.setText(
-                            f"{int(position) // 60}:{int(position) % 60:02d}"
-                        )
-                        hud_home.music_duration.setText(
-                            f"{int(duration) // 60}:{int(duration) % 60:02d}"
-                        )
+                hud_home.set_media(session)
             except Exception:  # noqa: BLE001 - the card is decorative
                 logging.debug("hud media update failed", exc_info=True)
 
@@ -5005,20 +5018,63 @@ def main() -> int:
 
     def hud_media_command(action: str) -> None:
         import threading
+        import time as _time
+
+        if action == "toggle":
+            # Optimistic flip: the next poll reconciles with the real player state,
+            # so the icon no longer lags 2.5 s behind the click.
+            hud_home.flip_media_playing()
 
         def worker() -> None:
+            ok = False
             try:
                 from hellsaiz_pc_ai.app.yandex_music import control_playback
 
-                control_playback(action)
+                ok = bool(control_playback(action))
             except Exception:  # noqa: BLE001 - media keys are best effort
                 logging.debug("hud media command failed", exc_info=True)
+            if ok and hud_media_thread is not None:
+                # Ask for an immediate poll, then one more after the player
+                # settles, so the card matches reality within ~1 s.
+                try:
+                    hud_media_thread.nudge()
+                    _time.sleep(0.7)
+                    hud_media_thread.nudge()
+                except RuntimeError:
+                    pass
 
         threading.Thread(target=worker, name="hud-media-command", daemon=True).start()
 
     hud_home.back_button.clicked.connect(lambda: hud_media_command("back"))
     hud_home.play_button.clicked.connect(lambda: hud_media_command("toggle"))
     hud_home.next_button.clicked.connect(lambda: hud_media_command("next"))
+
+    def hud_media_seek(fraction: float) -> None:
+        """Seek from the progress line; the position updates optimistically."""
+        import threading
+
+        duration = hud_home.media_duration_seconds()
+        if duration <= 0:
+            return
+        target = max(0.0, min(duration, float(fraction) * duration))
+        hud_home.set_media_position(target)
+
+        def seek_worker() -> None:
+            try:
+                from hellsaiz_pc_ai.app.yandex_music import seek_playback
+
+                seek_playback(target)
+            except Exception:  # noqa: BLE001 - seeking is best effort
+                logging.debug("hud media seek failed", exc_info=True)
+            if hud_media_thread is not None:
+                try:
+                    hud_media_thread.nudge()
+                except RuntimeError:
+                    pass
+
+        threading.Thread(target=seek_worker, name="hud-media-seek", daemon=True).start()
+
+    hud_home.media_seek_requested.connect(hud_media_seek)
 
     hud_shell.set_state("Готов", "#6EE7B7")
     try:
@@ -5151,6 +5207,10 @@ def main() -> int:
             wallpaper_layer.setVisible(name != "ivory")
         except NameError:
             pass
+        try:
+            plugin_runtime().theme_changed(name)
+        except Exception:  # noqa: BLE001 - restyling is cosmetic
+            logging.debug("theme broadcast failed", exc_info=True)
         try:
             window.style().unpolish(window)
             window.style().polish(window)
@@ -5488,6 +5548,10 @@ def main() -> int:
 
     app.aboutToQuit.connect(stop_background_workers)
     app.aboutToQuit.connect(companion_overlay.shutdown)
+    try:
+        app.aboutToQuit.connect(lambda: plugin_runtime().shutdown())
+    except Exception:  # noqa: BLE001 - shutdown hooks are best-effort
+        logging.debug("plugin shutdown hook failed", exc_info=True)
     # A visible companion is a second top-level window: without this the shell
     # could stay alive after the main window closes (closed-last-window rule).
     app.setQuitOnLastWindowClosed(True)

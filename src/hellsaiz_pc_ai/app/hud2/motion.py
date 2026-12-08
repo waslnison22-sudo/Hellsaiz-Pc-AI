@@ -1,101 +1,106 @@
-"""HUD 3 motion: fast, calm, purposeful.
+"""HUD 3 motion vocabulary.
 
-Every transition is short (140–220 ms) and only communicates a state change:
-page enter (fade + 8 px rise), sidebar collapse (width), hover (surface fade),
-pressed (2 % scale via opacity), focus (border pulse). Reduce-motion is honoured.
+This module no longer animates anything by itself: it is the neutral vocabulary
+pages use (names, durations, convenience helpers) and every call is forwarded to
+the effect layer through ``app.fx_bridge``. With HUD FX disabled — or with the
+``off`` profile — each helper lands on the final state immediately, so pages
+never need a second code path.
+
+Durations mirror ``app/motion.py`` and the scheduler registry: 120 / 180 / 260 ms.
 """
 
 from __future__ import annotations
 
-import os
+from PySide6.QtCore import QEasingCurve, QTimer
+from PySide6.QtWidgets import QWidget
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QTimer
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
+from hellsaiz_pc_ai.app import fx_bridge
 
-FAST = 140
-BASE = 200
-SLOW = 320
+FAST = 120
+BASE = 180
+SLOW = 260
 EASE = QEasingCurve.Type.OutCubic
 EASE_IN_OUT = QEasingCurve.Type.InOutQuad
 
 
 def reduce_motion() -> bool:
-    if os.environ.get("HELLSAIZ_REDUCE_MOTION", "").strip().lower() in {"1", "true", "yes"}:
-        return True
-    try:
-        from hellsaiz_pc_ai.app.chat_page import reduce_motion as app_reduce
-
-        return bool(app_reduce())
-    except Exception:  # noqa: BLE001 - motion is cosmetic
-        return False
+    """One predicate for every module (plugin → env → OS hint)."""
+    return fx_bridge.reduce_motion()
 
 
-def fade(widget: QWidget, start: float = 0.0, end: float = 1.0, duration: int = BASE):
-    if reduce_motion():
+def fade(widget: QWidget | None, start: float = 0.0, end: float = 1.0, duration: int = BASE):
+    """Fade a widget through the effect layer; returns a token or ``None``."""
+    if widget is None or reduce_motion():
         return None
-    effect = QGraphicsOpacityEffect(widget)
-    effect.setOpacity(start)
-    widget.setGraphicsEffect(effect)
-    animation = QPropertyAnimation(effect, b"opacity", widget)
-    animation.setDuration(duration)
-    animation.setStartValue(start)
-    animation.setEndValue(end)
-    animation.setEasingCurve(EASE)
-    animation.start()
-
-    def _cleanup() -> None:
-        # Drop the page-level effect once the fade is over: a lingering effect
-        # breaks nested widget effects (bubble shadows) and hides messages.
-        # Deferred: deleting an effect from inside its own animation callback is
-        # a use-after-free inside Qt (0xC0000409 fast-fail).
-        try:
-            if widget.graphicsEffect() is effect:
-                widget.setGraphicsEffect(None)
-        except RuntimeError:
-            pass
-
-    animation.finished.connect(lambda: QTimer.singleShot(0, _cleanup))
-    return animation
+    key = f"hudfade:{id(widget)}"
+    return key if fx_bridge.fade(widget, key, effect="reveal", start=start, end=end,
+                                 context="motion") else None
 
 
-def enter(widget: QWidget, offset: int = 8, duration: int = BASE):
-    """Fade in with a small upward rise; the standard page/card entrance."""
-    if reduce_motion():
+def enter(widget: QWidget | None, offset: int = 8, duration: int = BASE):
+    """The standard entrance: a short fade, no layout-affecting movement."""
+    return fade(widget, 0.0, 1.0, duration)
+
+
+def animate_width(widget: QWidget | None, target: int, duration: int = BASE):
+    """Ease a widget's width; also works when it had ``setFixedWidth`` applied."""
+    if widget is None:
         return None
-    start = widget.pos()
-    widget.move(start.x(), start.y() + offset)
-    animation = QPropertyAnimation(widget, b"pos", widget)
-    animation.setDuration(duration)
-    animation.setStartValue(QPoint(start.x(), start.y() + offset))
-    animation.setEndValue(start)
-    animation.setEasingCurve(EASE)
-    animation.start()
-    widget._enter_animation = animation  # type: ignore[attr-defined]
-    fade(widget, 0.0, 1.0, duration)
-    return animation
-
-
-def animate_width(widget: QWidget, target: int, duration: int = BASE):
+    target = int(target)
     if reduce_motion():
         widget.setFixedWidth(target)
         return None
-    animation = QPropertyAnimation(widget, b"maximumWidth", widget)
-    animation.setDuration(duration)
-    animation.setStartValue(widget.width())
-    animation.setEndValue(target)
-    animation.setEasingCurve(EASE_IN_OUT)
-    animation.start()
-    widget._width_animation = animation  # type: ignore[attr-defined]
-    return animation
+    start = int(widget.width())
+
+    def _apply(value) -> None:
+        try:
+            widget.setFixedWidth(int(value))
+        except RuntimeError:
+            pass
+
+    def _finish() -> None:
+        try:
+            widget.setFixedWidth(target)
+        except RuntimeError:
+            pass
+
+    key = f"hudwidth:{id(widget)}"
+    if fx_bridge.animate_value(key, "collapse", start, target, _apply, context="layout",
+                               on_finish=_finish):
+        return key
+    widget.setFixedWidth(target)
+    return None
 
 
 def stagger(widgets: list[QWidget], step_ms: int = 40, offset: int = 6) -> None:
     """Entrance for lists: each row appears a bit later than the previous one."""
-    if reduce_motion():
+    items = [widget for widget in widgets if widget is not None]
+    if not items:
         return
-    for index, widget in enumerate(widgets):
+    if reduce_motion():
+        for widget in items:
+            widget.setVisible(True)
+        return
+    step = int(fx_bridge.duration("stagger.step") or step_ms)
+    for index, widget in enumerate(items):
         widget.setVisible(False)
-        def reveal(w=widget, i=index) -> None:
-            w.setVisible(True)
-            enter(w, offset)
-        QTimer.singleShot(index * step_ms, reveal)
+
+        def reveal(current: QWidget = widget) -> None:
+            current.setVisible(True)
+            enter(current, offset)
+
+        QTimer.singleShot(max(0, index * step), reveal)
+
+
+__all__ = [
+    "BASE",
+    "EASE",
+    "EASE_IN_OUT",
+    "FAST",
+    "SLOW",
+    "animate_width",
+    "enter",
+    "fade",
+    "reduce_motion",
+    "stagger",
+]

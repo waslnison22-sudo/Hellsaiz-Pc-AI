@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hellsaiz_pc_ai.app import fx_bridge
 from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2 import motion
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
@@ -31,6 +32,36 @@ from hellsaiz_pc_ai.app.hud2.widgets import (
 
 RAIL_WIDTH = 60
 SIDEBAR_WIDTH = 248
+
+
+class EffectHost(QWidget):
+    """Transparent overlay a visual-effects plugin may draw into.
+
+    Pages know nothing about plugins: the shell gives every page one named host
+    and forwards it through ``app.fx_bridge``.
+    """
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudEffectHost")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setStyleSheet("background: transparent;")
+        parent.installEventFilter(self)
+        self.setGeometry(parent.rect())
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt naming
+        if watched is self.parentWidget() and event.type() in (
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+        ):
+            try:
+                self.setGeometry(watched.rect())
+                self.raise_()
+            except RuntimeError:
+                return False
+        return False
 
 
 class PageSpec:
@@ -64,6 +95,7 @@ class HudShell(QWidget):
         super().__init__(parent)
         self.setObjectName("hudShell")
         self._pages: dict[str, PageSpec] = {}
+        self._effect_hosts: dict[str, EffectHost] = {}
         self._order: list[str] = []
         self._current = ""
         self._sidebar_open = True
@@ -252,6 +284,10 @@ class HudShell(QWidget):
         self._pages[spec.key] = spec
         self._order.append(spec.key)
         self.stack.addWidget(spec.widget)
+        # every page gets one named effect host; a plugin draws into it later
+        host = EffectHost(spec.widget)
+        self._effect_hosts[spec.key] = host
+        fx_bridge.register_page(spec.key, spec.widget, host)
         if spec.in_rail:
             button = RailButton(spec.icon_name, spec.title)
             button.clicked.connect(lambda _checked=False, key=spec.key: self.select(key))
@@ -260,6 +296,17 @@ class HudShell(QWidget):
             self.rail_bottom.insertWidget(insert_at, button, 0, Qt.AlignmentFlag.AlignHCenter)
         if len(self._order) == 1:
             self.select(spec.key)
+
+    # ------------------------------------------------------------------ hosts
+    def page_keys(self) -> tuple[str, ...]:
+        return tuple(self._order)
+
+    def page_widget(self, key: str) -> QWidget | None:
+        spec = self._pages.get(str(key))
+        return spec.widget if spec is not None else None
+
+    def effect_host(self, key: str) -> QWidget | None:
+        return self._effect_hosts.get(str(key))
 
     # ------------------------------------------------------------------ state
     def select(self, key: str) -> None:
@@ -274,7 +321,9 @@ class HudShell(QWidget):
         self.subtitle_label.setVisible(bool(spec.subtitle))
         self._swap_sidebar(spec)
         self.stack.setCurrentWidget(spec.widget)
-        motion.enter(spec.widget, offset=8)
+        # Transitions belong to the effect layer: the shell only publishes the
+        # change, so a disabled HUD FX means an instant, correct switch.
+        fx_bridge.set_current_page(key)
         self.page_changed.emit(key)
 
     def current_key(self) -> str:

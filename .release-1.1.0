@@ -1,0 +1,5 @@
+﻿Release candidate: v1.1.0
+Plugin layer (hellsaiz_pc_ai.plugins) and the built-in HUD FX plugin: one animation
+scheduler, profiles off/subtle/standard/rich, page transitions without painter errors,
+live player pulse and weather skeleton, HUD FX toasts, Settings -> Plugins panel.
+Frames in sources/plugin_hud_frames, measurements in dist/fx_perf.json.

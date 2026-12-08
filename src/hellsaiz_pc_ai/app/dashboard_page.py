@@ -1,8 +1,9 @@
 from __future__ import annotations
 import logging
 import math
-import time
 import re
+import threading
+import time
 
 from datetime import datetime
 from typing import Any, Callable
@@ -76,10 +77,11 @@ from hellsaiz_pc_ai.app.weather_cache import (
 from hellsaiz_pc_ai.app.ui_fx import reduce_motion as _reduce_motion
 from hellsaiz_pc_ai.app.yandex_music import (
     control_playback,
-    media_session,
+    media_session_result,
     now_playing,
     open_or_focus_player,
 )
+from hellsaiz_pc_ai.app.media_state import MediaPollResult, SessionKeeper
 from hellsaiz_pc_ai.app.weather_icon import WeatherIconWidget, map_weather_icon
 from hellsaiz_pc_ai.app.dashboard_texts import (
     greeting_for_hour,
@@ -176,28 +178,42 @@ class _ClickableLabel(QLabel):
 
 
 class MediaPollThread(QThread):
-    """Polls the Windows media session off the GUI thread."""
+    """Polls the Windows media session off the GUI thread.
+
+    ``SessionKeeper`` bridges short SMTC read failures: the card keeps the last
+    track instead of blinking back to "Плеер не запущен". ``nudge()`` requests an
+    immediate poll so a play/pause click reconciles in ~0.2 s instead of 2.5 s.
+    """
 
     session_ready = Signal(object)
+    INTERVAL_MS = 2500
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, misses_before_reset: int = 3) -> None:
         super().__init__(parent)
         self._stopped = False
+        self._wake = threading.Event()
+        self._keeper = SessionKeeper(misses_before_reset)
 
     def stop(self) -> None:
         self._stopped = True
+        self._wake.set()
+
+    def nudge(self) -> None:
+        """Poll again right now (used after a play/pause/seek command)."""
+        self._wake.set()
 
     def run(self) -> None:  # noqa: D102 - QThread entry point
         while not self._stopped:
             try:
-                session = media_session()
+                result = media_session_result()
             except Exception:  # noqa: BLE001 - polling must never kill the thread
                 logging.debug("Media poll failed", exc_info=True)
-                session = None
+                result = MediaPollResult(None, False)
             if self._stopped:
                 break
-            self.session_ready.emit(session)
-            self.msleep(2500)
+            self.session_ready.emit(self._keeper.update(result))
+            self._wake.wait(self.INTERVAL_MS / 1000.0)
+            self._wake.clear()
 
 
 class MediaProgressBar(QWidget):

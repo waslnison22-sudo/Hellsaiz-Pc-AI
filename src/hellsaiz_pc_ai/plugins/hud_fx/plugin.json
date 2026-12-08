@@ -1,0 +1,10 @@
+{
+  "slug": "hud-fx",
+  "name": "HUD FX",
+  "version": "1.0.0",
+  "api_version": 1,
+  "entry": "plugin",
+  "permissions": ["ui_effects", "data_write"],
+  "min_app_version": "1.0.0",
+  "description": "Анимации и визуальные эффекты интерфейса: переходы страниц, ховер, скелетоны, пульс плеера, эквалайзер чата, появление окон и тосты."
+}

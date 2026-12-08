@@ -7,9 +7,14 @@ the state text and animated bars while the assistant is busy.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+
+from hellsaiz_pc_ai.app import fx_bridge
+from hellsaiz_pc_ai.app.motion import reduce_motion
+
+FRAME_MS = 90
 
 STATE_STYLES: dict[str, tuple[str, str]] = {
     # state: (label, colour)
@@ -30,7 +35,7 @@ def state_label(state: str) -> tuple[str, str]:
 
 
 class _Wave(QWidget):
-    """Small equalizer: decorative, driven by a timer only while busy."""
+    """Small equalizer: decorative, driven by the effect layer's heartbeat."""
 
     BARS = 4
 
@@ -40,23 +45,44 @@ class _Wave(QWidget):
         self._phase = 0.0
         self._active = False
         self._colour = QColor("#7DD487")
-        self._timer = QTimer(self)
-        self._timer.setInterval(90)
-        self._timer.timeout.connect(self._tick)
+        self._tick_key = f"equalizer:{id(self):x}"
+        self._running = False
 
     def set_state(self, colour: str, active: bool) -> None:
         self._colour = QColor(colour)
         self._active = active
-        if active and not self._timer.isActive():
-            self._timer.start()
-        elif not active and self._timer.isActive():
-            self._timer.stop()
+        if active:
+            self._start()
+        else:
+            self._stop()
             self._phase = 0.0
         self.update()
 
-    def _tick(self) -> None:
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        if self._active:
+            self._start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().hideEvent(event)
+        self._stop()
+
+    def _start(self) -> None:
+        if self._running or reduce_motion() or not self._active:
+            return
+        if fx_bridge.tick_subscribe(self._tick_key, self._advance, interval_ms=FRAME_MS):
+            self._running = True
+
+    def _stop(self) -> None:
+        self._running = False
+        fx_bridge.tick_unsubscribe(self._tick_key)
+
+    def is_running(self) -> bool:
+        return self._running
+
+    def _advance(self) -> None:
         self._phase = (self._phase + 0.7) % 6.28318
-        self.update()
+        self.update(self.rect())
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
         painter = QPainter(self)

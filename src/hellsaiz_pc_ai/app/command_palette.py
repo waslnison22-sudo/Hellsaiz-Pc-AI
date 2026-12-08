@@ -187,15 +187,11 @@ class CommandPalette(QDialog):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
-        if self._shown_once:
-            return
-        self._shown_once = True
-        try:
-            from hellsaiz_pc_ai.app.hud2 import motion
+        # Reveal is owned by the effect layer: no mask tricks, no painter effect
+        # on a translucent window, and nothing at all when motion is off.
+        from hellsaiz_pc_ai.app import fx_bridge
 
-            motion.fade(self, 0.0, 1.0, motion.FAST)
-        except Exception:  # noqa: BLE001 - cosmetic
-            pass
+        fx_bridge.reveal(self, key="command-palette")
 
     # -- data -----------------------------------------------------------------
     def set_actions(self, actions: list[PaletteAction]) -> None:

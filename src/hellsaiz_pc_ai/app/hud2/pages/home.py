@@ -9,9 +9,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Callable
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
+from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
 from hellsaiz_pc_ai.app.hud2.widgets import (
     Card,
@@ -19,8 +20,10 @@ from hellsaiz_pc_ai.app.hud2.widgets import (
     CommandBar,
     GhostButton,
     MetricBar,
+    PulseArt,
     label,
 )
+from hellsaiz_pc_ai.app.skeleton import SkeletonBlock
 
 GREETINGS = ((5, "Доброй ночи"), (11, "Доброе утро"), (17, "Добрый день"), (23, "Добрый вечер"))
 
@@ -32,14 +35,35 @@ def greeting_for(hour: int) -> str:
     return "Добрый вечер"
 
 
+def _mmss(seconds: float) -> str:
+    total = max(0, int(seconds))
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _display_status(session: object) -> str:
+    from hellsaiz_pc_ai.app.media_state import display_status
+
+    raw = getattr(session, "playback_label", None)
+    if isinstance(raw, str) and raw:
+        return display_status(raw)
+    return display_status(getattr(session, "status", ""))
+
+
 class HomePage(QWidget):
     """The new home screen."""
+
+    #: Emitted when the user clicks the progress line (fraction 0..1).
+    media_seek_requested = Signal(float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("hudHome")
         self._on_send: Callable[[str], None] | None = None
         self._on_open_page: Callable[[str], None] | None = None
+        self._media_playing = False
+        self._media_position = 0.0
+        self._media_duration = 0.0
+        self._media_artwork_id: int | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 20)
@@ -176,6 +200,8 @@ class HomePage(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
+        if self._media_playing:
+            self._start_media_timer()
         if getattr(self, "_recents_loaded", False):
             return
         self._recents_loaded = True
@@ -200,6 +226,19 @@ class HomePage(QWidget):
             self.recents_row.addWidget(button)
         self.recents_row.addStretch(1)
         self.recents_block.setVisible(bool(items))
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().hideEvent(event)
+        self._media_timer.stop()
+
+    def set_weather_loading(self, loading: bool) -> None:
+        """Toggle the shimmer placeholder while the weather report is in flight."""
+        loading = bool(loading)
+        self.weather_skeleton.setVisible(loading)
+        if loading:
+            self.weather_skeleton.start()
+        else:
+            self.weather_skeleton.stop()
 
     def set_last_reply(self, text: str, when: str = "", status: str = "") -> None:
         raw = " ".join(str(text or "").split())
@@ -247,6 +286,11 @@ class HomePage(QWidget):
         card.body.addLayout(row)
         self.weather_details = label("", "caption")
         card.body.addWidget(self.weather_details)
+        # Shimmer placeholder while the first report is on its way: the layout
+        # never jumps because the block already occupies its line.
+        self.weather_skeleton = SkeletonBlock(height=10, radius=5)
+        self.weather_skeleton.setFixedWidth(132)
+        card.body.addWidget(self.weather_skeleton)
         self.weather_updated = label("", "micro")
         card.body.addWidget(self.weather_updated)
         self.weather_chips_row = QHBoxLayout()
@@ -264,14 +308,7 @@ class HomePage(QWidget):
         card.body.addWidget(head)
         row = QHBoxLayout()
         row.setSpacing(10)
-        self.cover = QLabel()
-        self.cover.setFixedSize(64, 64)
-        self.cover.setStyleSheet(
-            f"background: {T.surface_high}; border-radius: 10px; color: {T.text_muted};"
-            " font-size: 18px;"
-        )
-        self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.cover.setText("♪")
+        self.cover = PulseArt(64)
         row.addWidget(self.cover)
         text_box = QVBoxLayout()
         text_box.setSpacing(1)
@@ -293,6 +330,7 @@ class HomePage(QWidget):
             progress_row.addWidget(self.music_progress, 1)
             progress_row.addWidget(self.music_duration)
             card.body.addLayout(progress_row)
+            self.music_progress.seek_requested.connect(self.media_seek_requested.emit)
         except Exception:  # noqa: BLE001 - progress is decorative
             self.music_progress = None
         card.body.addStretch(1)
@@ -306,7 +344,134 @@ class HomePage(QWidget):
             controls.addWidget(button)
         controls.addStretch(1)
         card.body.addLayout(controls)
+        self._set_play_icon(False)
+        # Progress is content, not decoration: it advances between the 2.5 s SMTC
+        # polls, and only while the card is on screen and something is playing.
+        self._media_timer = QTimer(self)
+        self._media_timer.setInterval(500)
+        self._media_timer.timeout.connect(self._advance_media_timer)
         return card
+
+    # ------------------------------------------------------------------ media
+    def set_media(self, session: object | None) -> None:
+        """Apply one SMTC snapshot to the music card (``None`` = no player)."""
+        has_track = bool(session is not None and getattr(session, "has_track", False))
+        if not has_track:
+            self._apply_media_idle()
+            return
+        self._media_playing = bool(getattr(session, "is_playing", False))
+        self._media_duration = max(0.0, float(getattr(session, "duration_seconds", 0.0) or 0.0))
+        self._media_position = max(0.0, float(getattr(session, "position_seconds", 0.0) or 0.0))
+        if self._media_duration > 0:
+            self._media_position = min(self._media_position, self._media_duration)
+        self._set_card_text(self.music_state, _display_status(session))
+        self._set_card_text(self.track_title, str(session.display_line()))  # type: ignore[attr-defined]
+        artist = ""
+        try:
+            artist = str(session.clean_artist())  # type: ignore[attr-defined]
+        except (AttributeError, TypeError):
+            artist = ""
+        self._set_card_text(self.track_artist, artist or str(getattr(session, "app", "") or ""))
+        self._apply_artwork(getattr(session, "artwork", b""))
+        self._set_play_icon(self._media_playing)
+        self.cover.set_playing(self._media_playing)
+        self._render_media_time()
+        if self._media_playing and self.isVisible():
+            self._start_media_timer()
+        else:
+            self._media_timer.stop()
+
+    def flip_media_playing(self) -> None:
+        """Optimistic play/pause flip; the next poll reconciles with reality."""
+        self._media_playing = not self._media_playing
+        self._set_play_icon(self._media_playing)
+        self.cover.set_playing(self._media_playing)
+        self._set_card_text(self.music_state, "играет" if self._media_playing else "пауза")
+        if self._media_playing and self.isVisible():
+            self._start_media_timer()
+        else:
+            self._media_timer.stop()
+
+    def media_playing(self) -> bool:
+        return self._media_playing
+
+    def media_position(self) -> float:
+        return self._media_position
+
+    def media_duration_seconds(self) -> float:
+        return self._media_duration
+
+    def set_media_position(self, seconds: float) -> None:
+        self._media_position = max(0.0, min(float(seconds), self._media_duration or float(seconds)))
+        self._render_media_time()
+
+    def _apply_media_idle(self) -> None:
+        self._media_playing = False
+        self._media_position = 0.0
+        self._media_duration = 0.0
+        self._media_artwork_id = None
+        self._media_timer.stop()
+        self._set_card_text(self.music_state, "не запущена")
+        self._set_card_text(self.track_title, "Плеер не запущен")
+        self._set_card_text(self.track_artist, "Открой Яндекс Музыку")
+        self._set_card_text(self.music_elapsed, "0:00")
+        self._set_card_text(self.music_duration, "0:00")
+        if self.music_progress is not None:
+            self.music_progress.set_progress(0.0)
+        self._set_play_icon(False)
+        self.cover.set_playing(False)
+        self.cover.set_artwork(None)
+
+    def _apply_artwork(self, artwork: bytes | None) -> None:
+        """Re-decode the cover only when the bytes actually change."""
+        data = bytes(artwork or b"")
+        if not data:
+            return
+        identifier = hash(data)
+        if identifier == self._media_artwork_id:
+            return
+        self._media_artwork_id = identifier
+        self.cover.set_artwork(data)
+
+    def _set_play_icon(self, playing: bool) -> None:
+        self.play_button.setIcon(
+            hud_icons.icon("pause" if playing else "play", T.text, 14)
+        )
+
+    @staticmethod
+    def _set_card_text(widget, text: str) -> None:
+        """Avoid needless relayouts when the poll repeats the same value."""
+        try:
+            if widget.text() != text:
+                widget.setText(text)
+        except (AttributeError, RuntimeError):
+            pass
+
+    def _render_media_time(self) -> None:
+        self._set_card_text(self.music_elapsed, _mmss(self._media_position))
+        self._set_card_text(self.music_duration, _mmss(self._media_duration))
+        if self.music_progress is not None:
+            fraction = 0.0
+            if self._media_duration > 0:
+                fraction = max(0.0, min(1.0, self._media_position / self._media_duration))
+            self.music_progress.set_progress(fraction)
+
+    def _start_media_timer(self) -> None:
+        if not self._media_timer.isActive():
+            self._media_timer.start()
+
+    def _advance_media_timer(self) -> None:
+        if not self._media_playing:
+            self._media_timer.stop()
+            return
+        step = self._media_timer.interval() / 1000.0
+        self._media_position += step
+        if self._media_duration > 0:
+            self._media_position = min(self._media_position, self._media_duration)
+        self._render_media_time()
+        if self._media_duration > 0 and self._media_position >= self._media_duration:
+            # Let the next poll confirm the real state instead of guessing.
+            self._media_timer.stop()
 
     def _system_card(self) -> Card:
         card = Card(padding=16, spacing=6)

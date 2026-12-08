@@ -310,14 +310,12 @@ class MiniAiWindow(QWidget):
 
     def show_centered(self) -> None:
         self.show()
-        if not getattr(self, "_shown_once", False):
-            self._shown_once = True
-            try:
-                from hellsaiz_pc_ai.app.hud2 import motion
+        try:
+            from hellsaiz_pc_ai.app import fx_bridge
 
-                motion.fade(self, 0.0, 1.0, motion.FAST)
-            except Exception:  # noqa: BLE001 - cosmetic
-                pass
+            fx_bridge.reveal(self, key="mini-ai")
+        except Exception:  # noqa: BLE001 - cosmetic
+            pass
         screen = self.screen().availableGeometry() if self.screen() else None
         if screen is not None:
             x = screen.center().x() - self.width() // 2

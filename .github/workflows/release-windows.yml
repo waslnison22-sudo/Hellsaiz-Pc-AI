@@ -7,7 +7,7 @@ on:
     tags:
       - "v*"
     paths:
-      - ".release-v0.2.0"
+      - ".release-*"
 
 permissions:
   contents: write
@@ -24,13 +24,18 @@ jobs:
         id: release
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -eq "refs/heads/dev/bootstrap") {
-            $tag = "v0.2.0"
-          } else {
+          # The release version is derived from the trigger, never hardcoded:
+          # a v* tag releases itself, a dev/bootstrap push releases whatever
+          # version.py says (the .release-* marker selects the push).
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
             $tag = $env:GITHUB_REF_NAME
+          } else {
+            $match = Select-String -Path "src/hellsaiz_pc_ai/version.py" -Pattern 'APP_VERSION\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"'
+            if (-not $match) { throw "Could not read APP_VERSION from version.py." }
+            $tag = "v" + $match.Matches[0].Groups[1].Value
           }
-          if ($tag -ne "v0.2.0") {
-            throw "This workflow is configured for the v0.2.0 release only."
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Invalid release tag: $tag (expected vX.Y.Z)."
           }
           $version = $tag.TrimStart("v")
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -77,7 +82,7 @@ jobs:
           python scripts/set_version.py $version
           if ($LASTEXITCODE -ne 0) { throw "Version setup failed." }
 
-          pyinstaller --noconfirm --clean --onedir --windowed --uac-admin --name HellsaizPC_AI --distpath dist/app --workpath build/app --collect-all vosk --collect-all sounddevice --collect-all pycaw --collect-all pynput --collect-all pywinauto --collect-all comtypes --collect-all piper --collect-all onnxruntime --collect-all rapidocr --collect-all mss --collect-all cv2 src/hellsaiz_pc_ai/__main__.py
+          pyinstaller --noconfirm --clean --onedir --windowed --uac-admin --name HellsaizPC_AI --distpath dist/app --workpath build/app --collect-all vosk --collect-all sounddevice --collect-all pycaw --collect-all pynput --collect-all pywinauto --collect-all comtypes --collect-all piper --collect-all onnxruntime --collect-all rapidocr --collect-all mss --collect-all cv2 --collect-submodules hellsaiz_pc_ai.plugins --add-data "src/hellsaiz_pc_ai/plugins/hud_fx/plugin.json:hellsaiz_pc_ai/plugins/hud_fx" src/hellsaiz_pc_ai/__main__.py
           if ($LASTEXITCODE -ne 0) { throw "Desktop build failed." }
 
           pyinstaller --noconfirm --clean --onefile --windowed --uac-admin --name HellsaizLauncher --distpath dist/tools --workpath build/launcher src/hellsaiz_pc_ai/launcher.py

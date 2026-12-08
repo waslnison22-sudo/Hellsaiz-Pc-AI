@@ -53,9 +53,8 @@ def test_empty_title_is_safe():
 @requires_qt
 def test_player_card_shows_the_no_player_state(monkeypatch):
     QApplication.instance() or QApplication([])
-    monkeypatch.setattr(
-        "hellsaiz_pc_ai.app.dashboard_page.media_session", lambda: None
-    )
+    # The dashboard card reads the player window title; the SMTC session is not
+    # its source anymore (the live home card owns that).
     monkeypatch.setattr(
         "hellsaiz_pc_ai.app.dashboard_page.now_playing", lambda: NowPlaying(title="")
     )
@@ -72,16 +71,6 @@ def test_player_card_shows_a_running_track(monkeypatch):
     from hellsaiz_pc_ai.app.yandex_music import MediaSession
 
     QApplication.instance() or QApplication([])
-    monkeypatch.setattr(
-        "hellsaiz_pc_ai.app.dashboard_page.media_session",
-        lambda: MediaSession(
-            app="ru.yandex.desktop.music",
-            title="Creep",
-            artist="Radiohead",
-            album="Pablo Honey",
-            status="играет",
-        ),
-    )
     page = DashboardPage(reminder_store=_FakeReminderStore())
     session = MediaSession(
         app="ru.yandex.desktop.music",
@@ -135,6 +124,10 @@ def test_open_or_focus_reports_missing_app(monkeypatch):
 def test_playback_state_names_are_localised():
     from hellsaiz_pc_ai.app.yandex_music import playback_state_name
 
-    assert playback_state_name(5) == "играет"
-    assert playback_state_name(4) == "пауза"
+    # WinRT GlobalSystemMediaTransportControlsSessionPlaybackStatus:
+    # 0 Closed, 1 Opened, 2 Changing, 3 Stopped, 4 Playing, 5 Paused.
+    assert playback_state_name(4) == "играет"
+    assert playback_state_name(5) == "пауза"
+    assert playback_state_name(3) == "стоп"
+    assert playback_state_name(0) == "закрыто"
     assert playback_state_name("bad") == "неизвестно"
