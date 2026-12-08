@@ -61,6 +61,14 @@ QPushButton#historyNew {
 class ChatHistoryDialog(QDialog):
     """Modal list of conversations; emits the chosen id via callbacks."""
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        # Same reveal as the palette and the mini assistant: the panel belongs to
+        # the same family, so it must not appear abruptly.
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="chat-history")
+
     def __init__(
         self,
         parent: QWidget | None,

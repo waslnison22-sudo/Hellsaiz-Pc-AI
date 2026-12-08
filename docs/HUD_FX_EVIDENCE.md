@@ -41,7 +41,37 @@
 `sources/plugin_hud_frames/before_fix/1366x768_home_before.png` и
 `sources/plugin_hud_frames/scale1/standard/1366x768_home.png`.
 
-## 2. Замеры
+## 2. Косметическая полировка 1.1.1 (идеи из практики, не по вкусу)
+
+Источники принципов: равные (табличные) цифры для счётчиков — [duration
+counter, get-bb/bb](https://github.com/get-bb/bb/pull/1740), вывод про «пропорциональные
+цифры дёргаются» из [PlinthClock](https://pub.dev/documentation/plinth_blocks/latest/plinth_blocks/PlinthClock-class.html);
+«каждому hover — focus-эквивалент» и «движение имеет намерение» из
+[microinteractions](https://raw.githubusercontent.com/nexu-io/open-design/HEAD/plugins/community/hallmark/references/microinteractions.md);
+зерно как признак качества и слоистость стекла из
+[glassmorphism art direction](https://github.com/pedronauck/skills/blob/main/skills/mine/glassmorphism/references/art-direction.md).
+
+| Что | Было | Стало | Где |
+|---|---|---|---|
+| Цифры | пропорциональные, счётчик «прыгает» | `QFont.setFeature("tnum")` для часов, времени трека, процентов | `widgets.apply_tabular_figures`, `MetricBar` |
+| Фокус | рамка включалась мгновенно | акцентная рамка + свечение через эффект `focus.ring` | `CommandBar`, `FocusRingOverlay` в композере чата |
+| Стекло | ровная заливка | шумовое зерно 4–10/255, обрезано по форме карточки | `widgets.grain_tile`, `Card.paintEvent` |
+| Метрики | плоская линия, скачок значения | градиент + круглый наконечник, значение переезжает | `MetricBar` |
+| Панели | появлялись резко | reveal как у палитры и мини-ИИ | `chat_history`, `agent_panel` |
+
+Кадры: `sources/plugin_hud_frames/before_polish/1366x768_home_before.png` против
+`scale1/standard/1366x768_home.png`; сравнительный кроп системной карточки —
+`polish/metrics_before_after.png` (видно зерно и наконечник полосы); состояние
+фокуса — `polish/home_focused.png`.
+
+Кадры же поймали дефект: скелетон погоды оставался висеть поверх карточки, если
+обновление падало посреди обработки (снятие было последней строкой `try`).
+Теперь `set_weather_loading(False)` вызывается в `finally`.
+
+Тесты: +10 (`tests/test_hud_polish.py`), всего **789 passed, 1 skipped**; ruff
+чистый; headless-проба **630 passed, 81 skipped**, 0 ошибок сбора.
+
+## 3. Замеры
 
 `dist/fx_perf.json` (`scripts/fx_perf.py`, offscreen, 1366×768):
 
@@ -82,7 +112,7 @@
 остальное — разброс прогонов ±0.1 с. Старт остаётся «как был», плагины грузятся
 после первого показа окна.
 
-## 3. Тесты
+## 4. Тесты
 
 - всего: **779 passed, 1 skipped** (было 688 в baseline);
 - новых: 75 по плагинному слою и HUD FX + 16 по карточке музыки;
@@ -118,7 +148,7 @@ Setup, 5.5 мин). Для этого пришлось починить три �
 `QThread: Destroyed while thread is still running` больше не появляется в конце
 прогона.
 
-## 4. Как воспроизвести
+## 5. Как воспроизвести
 
 ```powershell
 python scripts/fx_frames.py            # 150 кадров в sources/plugin_hud_frames
@@ -127,7 +157,7 @@ python -m pytest -q                    # 779 тестов, offscreen
 python -m ruff check src tests scripts
 ```
 
-## 5. Честные ограничения
+## 6. Честные ограничения
 
 1. 1920×1080 при 125 % и любые окна 150 % физически шире рабочего стола
    1920×1080 — `PrintWindow` не может отдать off-screen часть. На 150 %

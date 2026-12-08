@@ -76,6 +76,12 @@ QPushButton#agentRun:hover {
 class AgentPanel(QDialog):
     """Modal agent window with a live checklist."""
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="agent-panel")
+
     def __init__(self, parent: QWidget | None = None, *, on_send_to_chat=None) -> None:
         super().__init__(parent)
         self.setObjectName("agentPanel")

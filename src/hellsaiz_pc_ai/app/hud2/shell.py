@@ -28,6 +28,7 @@ from hellsaiz_pc_ai.app.hud2.widgets import (
     PrimaryButton,
     RailButton,
     StatusDot,
+    apply_tabular_figures,
 )
 
 RAIL_WIDTH = 60
@@ -194,6 +195,7 @@ class HudShell(QWidget):
         status_layout.addSpacing(14)
         self.clock_label = QLabel("")
         self.clock_label.setObjectName("hudStatusMuted")
+        apply_tabular_figures(self.clock_label)
         status_layout.addWidget(self.clock_label)
 
         # ---- workspace

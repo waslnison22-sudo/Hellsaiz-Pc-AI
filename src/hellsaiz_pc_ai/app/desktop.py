@@ -4944,9 +4944,15 @@ def main() -> int:
                     chip.setObjectName("weatherForecastChip")
                     hud_home.weather_chips_row.addWidget(chip)
                 hud_home.weather_chips_row.addStretch(1)
-                hud_home.set_weather_loading(False)
             except Exception:  # noqa: BLE001 - weather is decorative
                 logging.debug("hud weather update failed", exc_info=True)
+            finally:
+                # The shimmer must not survive a partially failed update: the
+                # placeholder would hang over the card forever otherwise.
+                try:
+                    hud_home.set_weather_loading(False)
+                except Exception:  # noqa: BLE001 - decorative cleanup
+                    logging.debug("hud weather placeholder cleanup failed", exc_info=True)
 
         def hud_weather_failed(message: str) -> None:
             try:

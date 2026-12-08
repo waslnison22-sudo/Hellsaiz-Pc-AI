@@ -7,6 +7,7 @@ share one look and one set of hover/press/focus transitions.
 
 from __future__ import annotations
 
+import random
 
 from PySide6.QtCore import (
     Property,
@@ -19,6 +20,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QFont,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -42,6 +44,58 @@ from hellsaiz_pc_ai.app import fx_bridge
 from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2 import motion
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
+
+
+# --------------------------------------------------------------------------- typography
+def apply_tabular_figures(widget: QWidget) -> bool:
+    """Give a widget equal-width digits.
+
+    Counters (clock, elapsed time, percentages) visibly twitch with proportional
+    figures, because "1" is narrower than "8". Tabular figures are what separates
+    a number that changes from text that does not.
+    """
+    try:
+        font = widget.font()
+        font.setFeature(QFont.Tag("tnum"), 1)
+        widget.setFont(font)
+        return True
+    except (AttributeError, RuntimeError, TypeError):
+        return False
+
+
+def _tabular(font: QFont) -> QFont:
+    try:
+        font.setFeature(QFont.Tag("tnum"), 1)
+    except (AttributeError, RuntimeError, TypeError):
+        pass
+    return font
+
+
+_GRAIN: QPixmap | None = None
+
+
+def grain_tile() -> QPixmap:
+    """A tiny deterministic noise tile: the quality tell of real glass.
+
+    Built once and tiled by the painter; the speckles are 4–10/255 alpha, so the
+    surface gains texture without visible pattern or contrast loss.
+    """
+    global _GRAIN
+    if _GRAIN is not None:
+        return _GRAIN
+    size = 64
+    tile = QPixmap(size, size)
+    tile.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(tile)
+    randomiser = random.Random(20261208)
+    for y in range(size):
+        for x in range(size):
+            if randomiser.random() < 0.07:
+                painter.setPen(QColor(255, 255, 255, randomiser.randint(4, 10)))
+                painter.drawPoint(x, y)
+    painter.end()
+    _GRAIN = tile
+    return tile
 
 
 # --------------------------------------------------------------------------- labels
@@ -184,6 +238,12 @@ class Card(QFrame):
             glow.setColorAt(0.0, accent)
             glow.setColorAt(1.0, QColor(0, 0, 0, 0))
             painter.fillPath(path, glow)
+
+        # grain: static 64 px noise, clipped to the card shape
+        painter.save()
+        painter.setClipPath(path)
+        painter.drawTiledPixmap(self.rect(), grain_tile())
+        painter.restore()
         painter.end()
 
 
@@ -371,7 +431,6 @@ class CommandBar(QFrame):
         self.input.returnPressed.connect(self._submit)
         self.input.installEventFilter(self)
         row.addWidget(self.input, 1)
-
         self.hint = QLabel("Ctrl K")
         self.hint.setObjectName("hudKeyHint")
         row.addWidget(self.hint, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -387,12 +446,20 @@ class CommandBar(QFrame):
         )
         self.send.clicked.connect(self._submit)
         row.addWidget(self.send)
+        # Every hover affordance has a focus equivalent: the bar grows an accent
+        # ring through the effect layer instead of snapping its border.
+        self._focus_level = 0.0
+        self._focus_key = f"focus:{id(self):x}"
 
     def eventFilter(self, watched, event):  # noqa: N802
-        if watched is self.input and event.type() == QEvent.Type.KeyPress:
-            if event.key() == Qt.Key.Key_Escape:
+        if watched is self.input:
+            if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
                 self.input.clear()
                 return True
+            if event.type() == QEvent.Type.FocusIn:
+                self._animate_focus(1.0)
+            elif event.type() == QEvent.Type.FocusOut:
+                self._animate_focus(0.0)
         return super().eventFilter(watched, event)
 
     def _submit(self) -> None:
@@ -401,6 +468,21 @@ class CommandBar(QFrame):
             self.input.clear()
             self.submitted.emit(text)
 
+    def _animate_focus(self, target: float) -> None:
+        if not fx_bridge.animate_value(
+            self._focus_key,
+            "focus.ring",
+            self._focus_level,
+            float(target),
+            self._set_focus_level,
+            context="focus",
+        ):
+            self._set_focus_level(float(target))
+
+    def _set_focus_level(self, value: float) -> None:
+        self._focus_level = max(0.0, min(1.0, float(value)))
+        self.update(self.rect())
+
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -408,10 +490,28 @@ class CommandBar(QFrame):
         path = QPainterPath()
         path.addRoundedRect(rect, T.r_xl, T.r_xl)
         painter.fillPath(path, QColor(T.surface))
-        focused = self.input.hasFocus()
-        pen = QPen(QColor(T.accent_line if focused else "rgba(255,255,255,26)"), 1.0)
-        painter.setPen(pen)
+
+        level = self._focus_level
+        idle = QColor(255, 255, 255, 26)
+        hot = QColor(T.accent_line)
+        border = QColor(
+            int(idle.red() + (hot.red() - idle.red()) * level),
+            int(idle.green() + (hot.green() - idle.green()) * level),
+            int(idle.blue() + (hot.blue() - idle.blue()) * level),
+            int(idle.alpha() + (hot.alpha() - idle.alpha()) * level),
+        )
+        painter.setPen(QPen(border, 1.0))
         painter.drawPath(path)
+
+        if level > 0.01:
+            # A soft bloom outside the border, not a second border.
+            bloom = QColor(T.accent)
+            bloom.setAlpha(int(46 * level))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(bloom, 3.0))
+            painter.drawRoundedRect(
+                QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5), T.r_xl, T.r_xl
+            )
         painter.end()
 
 
@@ -583,31 +683,54 @@ class StatusDot(QWidget):
 
 
 class MetricBar(QWidget):
-    """Thin progress line with a label and value, used by the system card."""
+    """Thin progress line with a label and value, used by the system card.
+
+    The fill eases to a new reading through the effect layer (and jumps there when
+    the profile is ``off``), so a 40 % -> 41 % refresh reads as a movement rather
+    than a twitch. Digits are tabular: percentages stop shuffling sideways.
+    """
 
     def __init__(self, name: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._name = name
         self._value: float | None = None
+        self._display: float | None = None
         self._colour = QColor(T.accent)
+        self._key = f"metric:{id(self):x}"
         self.setFixedHeight(22)
 
     def set_value(self, value: float | None) -> None:
         self._value = value
         if value is None:
             self._colour = QColor(T.text_muted)
-        elif value >= 90:
+            self._display = None
+            self.update(self.rect())
+            return
+        if value >= 90:
             self._colour = QColor(T.danger)
         elif value >= 75:
             self._colour = QColor(T.warn)
         else:
             self._colour = QColor(T.accent)
-        self.update()
+        target = max(0.0, min(100.0, float(value)))
+        start = self._display if self._display is not None else target
+        if not fx_bridge.animate_value(
+            self._key, "value.flash", start, target, self._set_display, context="value"
+        ):
+            self._set_display(target)
+        self.update(self.rect())
+
+    def _set_display(self, value) -> None:
+        self._display = max(0.0, min(100.0, float(value)))
+        self.update(self.rect())
+
+    def display_value(self) -> float | None:
+        return self._display
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        font = painter.font()
+        font = _tabular(painter.font())
         font.setPixelSize(11)
         painter.setFont(font)
         painter.setPen(QColor(T.text_muted))
@@ -617,10 +740,23 @@ class MetricBar(QWidget):
         track_path.addRoundedRect(track, 1.5, 1.5)
         painter.fillPath(track_path, QColor(T.surface_high))
         if self._value is not None:
-            filled = QRectF(track.left(), track.top(), max(3.0, track.width() * self._value / 100), track.height())
+            shown = self._display if self._display is not None else self._value
+            width = max(3.0, track.width() * shown / 100.0)
+            filled = QRectF(track.left(), track.top(), width, track.height())
+            gradient = QLinearGradient(filled.topLeft(), filled.topRight())
+            head = QColor(self._colour)
+            tail = QColor(self._colour)
+            tail.setAlpha(150)
+            gradient.setColorAt(0.0, tail)
+            gradient.setColorAt(1.0, head)
             fill_path = QPainterPath()
             fill_path.addRoundedRect(filled, 1.5, 1.5)
-            painter.fillPath(fill_path, self._colour)
+            painter.fillPath(fill_path, gradient)
+            # A round cap makes the end of the bar read as a measured value.
+            if width > 5:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(head)
+                painter.drawEllipse(QPointF(track.left() + width, track.center().y()), 2.4, 2.4)
             painter.setPen(QColor(T.text_soft))
             painter.drawText(
                 QRectF(self.width() - 52, 0, 52, self.height()),
@@ -634,6 +770,89 @@ class MetricBar(QWidget):
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                 "Недоступно",
             )
+        painter.end()
+
+
+class FocusRingOverlay(QWidget):
+    """A ring that fades in around a focused input, drawn over any QSS surface.
+
+    Used where the container is styled by the global stylesheet (the chat
+    composer) and a custom ``paintEvent`` would fight it.
+    """
+
+    def __init__(
+        self,
+        parent: QWidget,
+        target: QWidget,
+        *,
+        key: str = "composer",
+        radius: int = T.r_lg,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("hudFocusRing")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setStyleSheet("background: transparent;")
+        self._target = target
+        self._radius = int(radius)
+        self._level = 0.0
+        self._key = f"focus:{key}:{id(self):x}"
+        target.installEventFilter(self)
+        parent.installEventFilter(self)
+        self.setGeometry(parent.rect())
+        self.raise_()
+
+    # -- api ---------------------------------------------------------------
+    def level(self) -> float:
+        return self._level
+
+    def set_level(self, value: float) -> None:
+        self._level = max(0.0, min(1.0, float(value)))
+        self.update(self.rect())
+
+    def _animate(self, target: float) -> None:
+        if not fx_bridge.animate_value(
+            self._key, "focus.ring", self._level, float(target), self.set_level, context="focus"
+        ):
+            self.set_level(float(target))
+
+    # -- events ------------------------------------------------------------
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt naming
+        if watched is self._target:
+            if event.type() == QEvent.Type.FocusIn:
+                self._animate(1.0)
+            elif event.type() == QEvent.Type.FocusOut:
+                self._animate(0.0)
+        elif watched is self.parentWidget() and event.type() in (
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+        ):
+            try:
+                self.setGeometry(watched.rect())
+                self.raise_()
+            except RuntimeError:
+                return False
+        return False
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        if self._level <= 0.01:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
+        line = QColor(T.accent_line)
+        line.setAlpha(int(line.alpha() * self._level))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(line, 1.0))
+        painter.drawRoundedRect(rect, self._radius, self._radius)
+
+        bloom = QColor(T.accent)
+        bloom.setAlpha(int(40 * self._level))
+        painter.setPen(QPen(bloom, 3.0))
+        painter.drawRoundedRect(
+            rect.adjusted(1.0, 1.0, -1.0, -1.0), self._radius - 1, self._radius - 1
+        )
         painter.end()
 
 

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
 from hellsaiz_pc_ai.app.hud2.widgets import (
+    FocusRingOverlay,
     GhostButton,
     PrimaryButton,
     label,
@@ -156,6 +157,11 @@ class HudChatPage(QWidget):
         self.send_button.setFixedSize(34, 34)
         composer_row.addWidget(self.send_button, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addWidget(composer)
+        # The container is styled by QSS, so the focus ring is a painted overlay:
+        # same accent, eased through the effect layer instead of snapping.
+        self.composer_ring = FocusRingOverlay(
+            composer, self.input_box, key="chat-composer", radius=T.r_lg
+        )
 
         self.hint = label("Enter — отправить · Shift+Enter — новая строка", "micro")
         root.addWidget(self.hint)

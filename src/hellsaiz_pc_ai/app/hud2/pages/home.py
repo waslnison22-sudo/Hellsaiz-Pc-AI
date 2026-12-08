@@ -21,6 +21,7 @@ from hellsaiz_pc_ai.app.hud2.widgets import (
     GhostButton,
     MetricBar,
     PulseArt,
+    apply_tabular_figures,
     label,
 )
 from hellsaiz_pc_ai.app.skeleton import SkeletonBlock
@@ -326,6 +327,8 @@ class HomePage(QWidget):
             self.music_elapsed = label("0:00", "micro")
             self.music_progress = MediaProgressBar()
             self.music_duration = label("0:00", "micro")
+            apply_tabular_figures(self.music_elapsed)
+            apply_tabular_figures(self.music_duration)
             progress_row.addWidget(self.music_elapsed)
             progress_row.addWidget(self.music_progress, 1)
             progress_row.addWidget(self.music_duration)
