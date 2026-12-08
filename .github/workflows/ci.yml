@@ -126,8 +126,13 @@ jobs:
         if: matrix.group == 'full-windows'
         shell: pwsh
         run: |
-          python -m pytest -q --junitxml=pytest-windows.xml 2>&1 | Tee-Object -FilePath pytest-windows.log | Out-Host
+          # Redirect into a file rather than merging stderr into the pipeline:
+          # pwsh steps run with ErrorActionPreference=Stop, so a single Qt line on
+          # stderr (e.g. "QThread: Destroyed while thread is still running")
+          # would fail an otherwise fully green run.
+          python -m pytest -q --junitxml=pytest-windows.xml *> pytest-windows.log
           $code = $LASTEXITCODE
+          Get-Content pytest-windows.log -Tail 40 | Out-Host
           if ($code -ne 0) { throw "Windows pytest suite failed with exit code $code." }
 
       - name: Publish pytest output on failure

@@ -108,11 +108,12 @@ def test_artwork_key_is_normalised():
 # abort the whole test run during collection.
 @pytest.fixture()
 def page():
-    pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
+    try:
+        from PySide6.QtWidgets import QApplication
 
-    from PySide6.QtWidgets import QApplication
-
-    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+        from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+    except Exception:  # noqa: BLE001 - Qt present but unloadable (headless libEGL)
+        pytest.skip("Qt widgets are unavailable")
 
     QApplication.instance() or QApplication([])
     widget = HomePage()

@@ -124,8 +124,11 @@ def test_registry_lists_and_deletes(tmp_path: Path):
 
 
 def test_renderer_loads_frames_and_reports_status(tmp_path: Path):
-    widgets = pytest.importorskip("PySide6.QtWidgets")
-    app = widgets.QApplication.instance() or widgets.QApplication([])
+    try:
+        from PySide6.QtWidgets import QApplication
+    except Exception:  # noqa: BLE001 - Qt present but unloadable (headless libEGL)
+        pytest.skip("Qt widgets are unavailable")
+    app = QApplication.instance() or QApplication([])
     assert app is not None
     folder = tmp_path / "model"
     folder.mkdir()

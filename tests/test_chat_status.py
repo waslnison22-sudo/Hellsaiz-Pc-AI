@@ -47,8 +47,11 @@ def test_every_state_has_a_distinct_colour_pair():
 
 @pytest.mark.skipif(not os.environ.get("DISPLAY") and os.name != "nt", reason="no Qt display")
 def test_status_bar_widget_sets_state_text():
-    widgets = pytest.importorskip("PySide6.QtWidgets")
-    app = widgets.QApplication.instance() or widgets.QApplication([])
+    try:
+        from PySide6.QtWidgets import QApplication
+    except Exception:  # noqa: BLE001 - Qt present but unloadable (headless libEGL)
+        pytest.skip("Qt widgets are unavailable")
+    app = QApplication.instance() or QApplication([])
     from hellsaiz_pc_ai.app.chat_status import ChatStatusBar
 
     bar = ChatStatusBar()
