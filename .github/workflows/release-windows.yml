@@ -445,8 +445,15 @@ jobs:
             throw "The Windows installer is missing from release assets."
           }
           if ($env:GITHUB_REF -eq "refs/heads/dev/bootstrap") {
-            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$env:GITHUB_SHA" -F force=true
-            if ($LASTEXITCODE -ne 0) { throw "Could not move $tag to the fully tested release commit." }
+            # A branch push may run before the tag exists (new version): create
+            # the ref then, and only move it when it is already there.
+            gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" *> $null
+            if ($LASTEXITCODE -eq 0) {
+              gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$env:GITHUB_SHA" -F force=true
+            } else {
+              gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$env:GITHUB_SHA"
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Could not point $tag at the fully tested release commit." }
           }
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
