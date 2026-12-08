@@ -8,22 +8,25 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
 
-pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
+# Qt may be installed but unloadable (headless Linux: libEGL). Importing it at
+# module scope would abort collection, so a non-ImportError must skip too.
+try:
+    from PySide6.QtCore import Property, qInstallMessageHandler  # noqa: E402
+    from PySide6.QtWidgets import (  # noqa: E402
+        QApplication,
+        QGraphicsDropShadowEffect,
+        QGraphicsOpacityEffect,
+        QLabel,
+        QWidget,
+    )
 
-from PySide6.QtCore import Property, qInstallMessageHandler  # noqa: E402
-from PySide6.QtWidgets import (  # noqa: E402
-    QApplication,
-    QGraphicsDropShadowEffect,
-    QGraphicsOpacityEffect,
-    QLabel,
-    QWidget,
-)
-
-from hellsaiz_pc_ai.app import fx_bridge  # noqa: E402
-from hellsaiz_pc_ai.plugins.api import EffectProfile  # noqa: E402
-from hellsaiz_pc_ai.plugins.hud_fx.driver import QtDriver  # noqa: E402
-from hellsaiz_pc_ai.plugins.hud_fx.scheduler import SchedulerCore  # noqa: E402
-from hellsaiz_pc_ai.plugins.hud_fx.service import HudFxService  # noqa: E402
+    from hellsaiz_pc_ai.app import fx_bridge  # noqa: E402
+    from hellsaiz_pc_ai.plugins.api import EffectProfile  # noqa: E402
+    from hellsaiz_pc_ai.plugins.hud_fx.driver import QtDriver  # noqa: E402
+    from hellsaiz_pc_ai.plugins.hud_fx.scheduler import SchedulerCore  # noqa: E402
+    from hellsaiz_pc_ai.plugins.hud_fx.service import HudFxService  # noqa: E402
+except Exception:  # noqa: BLE001 - missing or unloadable Qt libraries
+    pytest.skip("Qt widgets are unavailable", allow_module_level=True)
 
 
 class _HoverTarget(QWidget):

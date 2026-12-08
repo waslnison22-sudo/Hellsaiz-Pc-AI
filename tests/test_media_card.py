@@ -103,11 +103,13 @@ def test_artwork_key_is_normalised():
 
 
 # --------------------------------------------------------------------------- card
-pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
-
-
+# Qt is imported lazily inside the fixture: a headless Linux runner can fail to
+# load the Qt libraries with OSError (libEGL), and a module-level import would
+# abort the whole test run during collection.
 @pytest.fixture()
 def page():
+    pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
+
     from PySide6.QtWidgets import QApplication
 
     from hellsaiz_pc_ai.app.hud2.pages.home import HomePage

@@ -118,34 +118,33 @@ jobs:
       - name: Run core tests
         if: matrix.group == 'core-linux'
         shell: bash
-        run: pytest -q --junitxml=pytest-core.xml
+        run: |
+          pytest -q --junitxml=pytest-core.xml 2>&1 | tee pytest-core.log
+          exit ${PIPESTATUS[0]}
 
       - name: Run full Windows test suite
         if: matrix.group == 'full-windows'
         shell: pwsh
         run: |
-          python -m pytest -q --junitxml=pytest-windows.xml
-          if ($LASTEXITCODE -ne 0) { throw "Windows pytest suite failed." }
+          python -m pytest -q --junitxml=pytest-windows.xml 2>&1 | Tee-Object -FilePath pytest-windows.log | Out-Host
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { throw "Windows pytest suite failed with exit code $code." }
 
-      - name: Publish pytest failures as annotations
-        # The junit artefacts need a token to download; annotations are public,
-        # so a red run explains itself without opening the job log.
+      - name: Publish pytest output on failure
+        # The junit artefacts need a token to download; annotations are public.
         if: failure()
         shell: pwsh
         run: |
-          foreach ($report in @("pytest-core.xml", "pytest-windows.xml")) {
-            if (-not (Test-Path $report)) { continue }
-            [xml]$document = Get-Content -Raw $report
-            $cases = @()
-            foreach ($suite in $document.testsuites.testsuite) { $cases += $suite.testcase }
-            $failed = @($cases | Where-Object { $_.failure -or $_.error })
-            foreach ($case in ($failed | Select-Object -First 15)) {
-              $node = if ($case.failure) { $case.failure } else { $case.error }
-              $message = [string]$node.message
-              $message = ($message -replace "\s+", " ").Trim()
-              if ($message.Length -gt 600) { $message = $message.Substring(0, 600) }
-              $title = "$($case.classname).$($case.name)"
-              Write-Host "::error title=$title::$message"
+          foreach ($log in @("pytest-core.log", "pytest-windows.log")) {
+            if (-not (Test-Path $log)) { continue }
+            $text = (Get-Content $log -Raw) -replace "`r", ""
+            $lines = @($text -split "`n" | Where-Object { $_.Trim() -ne "" })
+            $chunk = (($lines | Select-Object -Last 40) -join " | ")
+            for ($index = 0; $index -lt 8 -and $chunk.Length -gt 0; $index++) {
+              $size = [Math]::Min(900, $chunk.Length)
+              Write-Host "::error title=pytest ($log) [$index]::$($chunk.Substring(0, $size))"
+              if ($size -ge $chunk.Length) { break }
+              $chunk = $chunk.Substring($size)
             }
           }
 

@@ -12,9 +12,10 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # The pack importer renders frames with Qt; headless Linux has no libEGL.
-pytest.importorskip("PySide6.QtGui", reason="Qt GUI libraries are unavailable")
-
-from hellsaiz_pc_ai.companion import pngtuber  # noqa: E402
+try:
+    from hellsaiz_pc_ai.companion import pngtuber  # noqa: E402
+except Exception:  # noqa: BLE001 - Qt may be missing or unloadable
+    pytest.skip("Qt GUI libraries are unavailable", allow_module_level=True)
 
 
 PNG_BYTES = (

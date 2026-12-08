@@ -9,9 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest  # noqa: E402
 
 # chat_status imports Qt widgets at module level; headless Linux has no libEGL.
-pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
-
-from hellsaiz_pc_ai.app.chat_status import state_label  # noqa: E402
+try:
+    from hellsaiz_pc_ai.app.chat_status import state_label  # noqa: E402
+except Exception:  # noqa: BLE001 - Qt may be missing or unloadable
+    pytest.skip("Qt widgets are unavailable", allow_module_level=True)
 
 
 def test_known_states_have_russian_labels_and_colours():

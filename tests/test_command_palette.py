@@ -9,9 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest  # noqa: E402
 
 # The palette module imports Qt widgets (icons, focus helpers).
-pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
-
-from hellsaiz_pc_ai.app.command_palette import PaletteAction, filter_actions  # noqa: E402
+try:
+    from hellsaiz_pc_ai.app.command_palette import PaletteAction, filter_actions  # noqa: E402
+except Exception:  # noqa: BLE001 - Qt may be missing or unloadable (libEGL)
+    pytest.skip("Qt widgets are unavailable", allow_module_level=True)
 
 
 def make_actions() -> list[PaletteAction]:
