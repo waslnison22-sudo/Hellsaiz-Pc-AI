@@ -369,6 +369,8 @@ class HomePage(QWidget):
             actions.addWidget(button)
         actions.addStretch(1)
         card.body.addWidget(self.reply_actions)
+        card.body.addStretch(1)
+        card.body.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.reply_actions.setVisible(False)
         return card
 
