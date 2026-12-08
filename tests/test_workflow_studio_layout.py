@@ -1,25 +1,28 @@
-"""Scenario studio contracts: library elide, footer bar, flat sections."""
+"""Scenario studio contracts: library elide, footer bar, flat sections.
+
+The module is inspected as source text on purpose: importing it pulls in
+``PySide6.QtWidgets``, which is unavailable on headless Linux runners.
+"""
 
 from __future__ import annotations
 
-import inspect
+from pathlib import Path
 
-from hellsaiz_pc_ai.app import workflow_studio
+SOURCE = (
+    Path(__file__).resolve().parents[1] / "src" / "hellsaiz_pc_ai" / "app" / "workflow_studio.py"
+).read_text(encoding="utf-8")
 
 
 def test_library_list_elides_instead_of_wrapping():
-    source = inspect.getsource(workflow_studio)
-    assert "setWordWrap(False)" in source
-    assert "ElideRight" in source
+    assert "setWordWrap(False)" in SOURCE
+    assert "ElideRight" in SOURCE
 
 
 def test_footer_is_a_panel_inside_the_layout():
-    source = inspect.getsource(workflow_studio)
-    assert 'setObjectName("studioFooter")' in source
-    assert "root.addWidget(footer_bar)" in source
+    assert 'setObjectName("studioFooter")' in SOURCE
+    assert "root.addWidget(footer_bar)" in SOURCE
 
 
 def test_splitter_gives_the_library_a_real_width():
-    source = inspect.getsource(workflow_studio)
-    assert "setMinimumWidth(264)" in source
-    assert "setSizes([280, 900])" in source
+    assert "setMinimumWidth(264)" in SOURCE
+    assert "setSizes([280, 900])" in SOURCE

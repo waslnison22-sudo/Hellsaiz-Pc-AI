@@ -59,11 +59,28 @@ jobs:
 
       - name: Run Ruff and Windows test suite
         shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           ruff check .
           if ($LASTEXITCODE -ne 0) { throw "Ruff found issues." }
           python -m pytest -q --junitxml=dist-release-pytest.xml
           if ($LASTEXITCODE -ne 0) { throw "Windows test suite failed." }
+
+      - name: Publish pytest failures as annotations
+        if: failure()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist-release-pytest.xml")) { return }
+          [xml]$document = Get-Content -Raw "dist-release-pytest.xml"
+          $cases = @()
+          foreach ($suite in $document.testsuites.testsuite) { $cases += $suite.testcase }
+          foreach ($case in (@($cases | Where-Object { $_.failure -or $_.error }) | Select-Object -First 15)) {
+            $node = if ($case.failure) { $case.failure } else { $case.error }
+            $message = ($node.message -replace "\s+", " ").Trim()
+            if ($message.Length -gt 600) { $message = $message.Substring(0, 600) }
+            Write-Host "::error title=$($case.classname).$($case.name)::$message"
+          }
 
       - name: Validate workflow YAML
         shell: pwsh

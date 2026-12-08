@@ -42,6 +42,9 @@ jobs:
             extras: "dev,windows,voice,vision"
             group: full-windows
     runs-on: ${{ matrix.os }}
+    env:
+      # Every runner is headless: Qt tests must not depend on a display session.
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -123,6 +126,28 @@ jobs:
         run: |
           python -m pytest -q --junitxml=pytest-windows.xml
           if ($LASTEXITCODE -ne 0) { throw "Windows pytest suite failed." }
+
+      - name: Publish pytest failures as annotations
+        # The junit artefacts need a token to download; annotations are public,
+        # so a red run explains itself without opening the job log.
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($report in @("pytest-core.xml", "pytest-windows.xml")) {
+            if (-not (Test-Path $report)) { continue }
+            [xml]$document = Get-Content -Raw $report
+            $cases = @()
+            foreach ($suite in $document.testsuites.testsuite) { $cases += $suite.testcase }
+            $failed = @($cases | Where-Object { $_.failure -or $_.error })
+            foreach ($case in ($failed | Select-Object -First 15)) {
+              $node = if ($case.failure) { $case.failure } else { $case.error }
+              $message = [string]$node.message
+              $message = ($message -replace "\s+", " ").Trim()
+              if ($message.Length -gt 600) { $message = $message.Substring(0, 600) }
+              $title = "$($case.classname).$($case.name)"
+              Write-Host "::error title=$title::$message"
+            }
+          }
 
       - name: Upload test diagnostics
         if: always()

@@ -6,6 +6,10 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest  # noqa: E402
+
+pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
+
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
     QGraphicsOpacityEffect,

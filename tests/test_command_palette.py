@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from hellsaiz_pc_ai.app.command_palette import PaletteAction, filter_actions
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest  # noqa: E402
+
+# The palette module imports Qt widgets (icons, focus helpers).
+pytest.importorskip("PySide6.QtWidgets", reason="Qt widgets are unavailable")
+
+from hellsaiz_pc_ai.app.command_palette import PaletteAction, filter_actions  # noqa: E402
 
 
 def make_actions() -> list[PaletteAction]:

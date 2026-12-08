@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from hellsaiz_pc_ai.companion import pngtuber
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+# The pack importer renders frames with Qt; headless Linux has no libEGL.
+pytest.importorskip("PySide6.QtGui", reason="Qt GUI libraries are unavailable")
+
+from hellsaiz_pc_ai.companion import pngtuber  # noqa: E402
 
 
 PNG_BYTES = (
