@@ -18,6 +18,7 @@ from hellsaiz_pc_ai.app.hud2.widgets import (
     Card,
     CardTitle,
     CommandBar,
+    ElidedLabel,
     GhostButton,
     MetricBar,
     PulseArt,
@@ -247,6 +248,12 @@ class HomePage(QWidget):
         """Toggle the shimmer placeholder while the weather report is in flight."""
         loading = bool(loading)
         self.weather_skeleton.setVisible(loading)
+        # Feedback for the refresh click: the button is not clickable while a
+        # request is already running.
+        button = getattr(self, "weather_refresh_button", None)
+        if button is not None:
+            button.setEnabled(not loading)
+            button.setToolTip("Обновляю…" if loading else "Обновить погоду")
         if loading:
             self.weather_skeleton.start()
         else:
@@ -312,10 +319,10 @@ class HomePage(QWidget):
         temp_row.addWidget(self.weather_condition, 0, Qt.AlignmentFlag.AlignBottom)
         temp_row.addStretch(1)
         text_box.addLayout(temp_row)
-        # The details live in the text column: as a full-width row they started
-        # under the icon and ran across it whenever the card got short.
-        self.weather_details = label("", "caption")
-        self.weather_details.setWordWrap(True)
+        # One elided line: wrapping inside a card whose height comes from the
+        # row above was cut off at narrow widths.
+        self.weather_details = ElidedLabel("")
+        self.weather_details.setObjectName("hud-caption")
         text_box.addWidget(self.weather_details)
         text_box.addStretch(1)
         row.addLayout(text_box, 1)

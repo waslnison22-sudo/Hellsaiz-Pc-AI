@@ -71,6 +71,42 @@ def _tabular(font: QFont) -> QFont:
     return font
 
 
+class ElidedLabel(QLabel):
+    """QLabel that elides with an ellipsis instead of clipping its text.
+
+    A wrapped label inside a card whose height is fixed by a neighbour simply
+    gets cut off; eliding keeps one readable line and the full text in the
+    tooltip.
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__("", parent)
+        self._full = ""
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setText(text)
+
+    def full_text(self) -> str:
+        return self._full
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
+        self._full = str(text)
+        self.setToolTip(self._full)
+        self._apply()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._apply()
+
+    def _apply(self) -> None:
+        available = max(0, self.width() - 2)
+        if available <= 0:
+            super().setText(self._full)
+            return
+        super().setText(
+            self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, available)
+        )
+
+
 _GRAIN: QPixmap | None = None
 
 

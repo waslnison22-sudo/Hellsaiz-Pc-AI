@@ -182,7 +182,32 @@ def test_temperature_has_room_for_a_thirty_pixel_font():
     page = HomePage()
 
     assert page.weather_temp.minimumHeight() >= 38
-    assert page.weather_details.wordWrap() is True
+    # One elided line instead of wrapping that the card cannot grow for.
+    assert isinstance(page.weather_details, hud_widgets.ElidedLabel)
+
+
+def test_elided_label_adds_an_ellipsis_and_keeps_the_tooltip():
+    label = hud_widgets.ElidedLabel("ощущается как -7° · ветер 8 км/ч · влажность 84%")
+    label.show()
+    label.resize(120, 18)
+    app().processEvents()
+
+    assert label.text().endswith("…")
+    assert label.toolTip() == "ощущается как -7° · ветер 8 км/ч · влажность 84%"
+    assert label.full_text().startswith("ощущается")
+
+
+def test_weather_refresh_button_is_disabled_while_loading():
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+
+    page = HomePage()
+    page.set_weather_loading(True)
+    assert page.weather_refresh_button.isEnabled() is False
+    assert "Обновляю" in page.weather_refresh_button.toolTip()
+
+    page.set_weather_loading(False)
+    assert page.weather_refresh_button.isEnabled() is True
+    assert page.weather_refresh_button.toolTip() == "Обновить погоду"
 
 
 # --------------------------------------------------------------------------- initial focus
