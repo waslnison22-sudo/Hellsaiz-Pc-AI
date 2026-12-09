@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from hellsaiz_pc_ai.app.icons import load_icon
+from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
 from hellsaiz_pc_ai.app.ui_fx import install_button_fx
 
 # Icon names come from the vendored Lucide set: emoji glyphs render as tofu on
@@ -41,14 +42,14 @@ def _skill_card(icon_name: str, title: str, note: str) -> QFrame:
     card = QFrame()
     card.setObjectName("skillCard")
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(16, 14, 16, 14)
+    layout.setContentsMargins(T.s4, T.s4 - 2, T.s4, T.s4 - 2)
     layout.setSpacing(6)
     header = QHBoxLayout()
     header.setSpacing(8)
     icon_label = QLabel()
     icon_label.setObjectName("skillCardIcon")
     icon_label.setFixedSize(20, 20)
-    icon_label.setPixmap(load_icon(icon_name, "#E8C29E").pixmap(18, 18))
+    icon_label.setPixmap(load_icon(icon_name, T.accent).pixmap(18, 18))
     header.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignTop)
     title_label = QLabel(title)
     title_label.setObjectName("skillCardTitle")
@@ -60,7 +61,8 @@ def _skill_card(icon_name: str, title: str, note: str) -> QFrame:
     note_label.setWordWrap(True)
     layout.addWidget(note_label)
     # Cards are not buttons, but the same hover feedback makes the grid lively.
-    install_button_fx(card, base="#161615", hover="#1E1E1C", pressed="#121211")
+    # Colours come from the HUD tokens so hovered cards stay glass, not opaque.
+    install_button_fx(card, base=T.surface, hover=T.surface_high, pressed=T.surface)
     return card
 
 
@@ -74,21 +76,24 @@ class SkillsPage(QWidget):
         layout.setSpacing(12)
 
         greeting = QLabel("Что я умею")
-        greeting.setObjectName("dashboardGreeting")
-        greeting.setStyleSheet("font-size:26px; font-weight:700; color:#F2EFEA;")
+        greeting.setObjectName("hud-display")
         layout.addWidget(greeting)
         note = QLabel("Полный список возможностей — без воды и лишних слов.")
-        note.setStyleSheet("color:#A6A29C; font-size:13px;")
+        note.setObjectName("hud-caption")
         layout.addWidget(note)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout.addWidget(scroll, 1)
         inner = QWidget()
         scroll.setWidget(inner)
         grid = QGridLayout(inner)
-        grid.setContentsMargins(0, 8, 0, 0)
-        grid.setSpacing(12)
+        grid.setContentsMargins(0, T.s2, 0, 0)
+        grid.setSpacing(T.s3)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
         for index, (glyph, title, note_text) in enumerate(SKILL_CARDS):
             grid.addWidget(_skill_card(glyph, title, note_text), index // 2, index % 2)
         grid.setRowStretch(len(SKILL_CARDS) // 2 + 1, 1)

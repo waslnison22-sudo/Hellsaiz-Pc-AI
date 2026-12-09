@@ -73,13 +73,6 @@ class _PluginRow(QFrame):
     def __init__(self, row: dict[str, Any], host: Any, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("hudPluginRow")
-        self.setStyleSheet(
-            "QFrame#hudPluginRow {"
-            " border: 1px solid rgba(255, 255, 255, 20);"
-            " border-radius: 10px;"
-            " background: rgba(255, 255, 255, 6);"
-            "}"
-        )
         self._slug = str(row.get("slug") or "")
         self._host = host
         layout = QVBoxLayout(self)
@@ -101,7 +94,15 @@ class _PluginRow(QFrame):
         self.toggle = QCheckBox("Включён")
         self.toggle.setStyleSheet(f"color: {T.text_soft};")
         self.toggle.setChecked(bool(row.get("preferred")))
-        self.toggle.setEnabled(str(row.get("status")) != "incompatible")
+        self.toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.toggle.setAccessibleName(f"Плагин {row.get('name') or self._slug}: включён")
+        incompatible = str(row.get("status")) == "incompatible"
+        self.toggle.setEnabled(not incompatible)
+        if incompatible:
+            reason = str(row.get("detail") or "версия ядра не совпадает")
+            self.toggle.setToolTip(
+                f"Плагин несовместим с этой версией приложения: {reason}"
+            )
         self.toggle.toggled.connect(self._on_toggled)
         head.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignRight)
         layout.addLayout(head)
@@ -238,8 +239,10 @@ class PluginsPanel(QWidget):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(_help("Профиль анимаций"))
+        row.addWidget(_heading("Профиль анимаций"))
         profile_box = QComboBox()
+        profile_box.setAccessibleName("Профиль анимаций HUD FX")
+        profile_box.setToolTip("Профиль анимаций применяется сразу и сохраняется в настройках.")
         for value, label in PROFILE_LABELS.items():
             profile_box.addItem(label, value)
         current = str(snapshot.get("profile_setting") or snapshot.get("profile") or "standard")

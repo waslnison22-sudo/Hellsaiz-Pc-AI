@@ -316,8 +316,8 @@ QSlider::handle:horizontal {{
     background: {text}; width: 12px; height: 12px; margin: -5px 0; border-radius: 6px;
 }}
 QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: {surface_high}; border-radius: 4px; min-height: 26px; }}
-QScrollBar::handle:vertical:hover {{ background: {surface_hover}; }}
+QScrollBar::handle:vertical {{ background: {hairline_strong}; border-radius: 4px; min-height: 26px; }}
+QScrollBar::handle:vertical:hover {{ background: rgba(255, 255, 255, 74); }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
@@ -490,6 +490,150 @@ QPushButton#hudSuggestion {{
     font-weight: 600;
 }}
 QPushButton#hudSuggestion:hover {{ background: {glass_strong}; color: {text}; }}
+
+/* ---------------------------------------------------------------- legacy screens */
+/* Older screens name their widgets after the pre-HUD design (primaryButton,
+   secondaryText, scenarioCard…). The names stay, the tokens change: one sheet
+   still decides what the whole app looks like. */
+QDialog {{
+    background: {chrome};
+    color: {text};
+}}
+QLabel#pageTitle, QLabel#hud-screen-title {{
+    color: {text};
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+}}
+QLabel#hud-subhead {{
+    color: {text_soft};
+    font-size: {fs_body};
+    font-weight: 600;
+}}
+QLabel#hud-help {{
+    color: {text_muted};
+    font-size: {fs_body};
+}}
+QLabel#sectionEyebrow {{
+    color: {text_muted};
+    font-size: {fs_caption};
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}}
+QLabel#scenarioStatus {{ color: {text_muted}; font-size: {fs_caption}; }}
+QLabel#scenarioCardTitle {{ color: {text}; font-size: {fs_body}; font-weight: 600; }}
+QLabel#warningText {{ color: {warn}; font-size: {fs_caption}; }}
+QLabel#errorNoticeText {{ color: {warn}; font-size: {fs_body}; }}
+QPushButton#primaryButton {{
+    background: {accent};
+    color: {on_accent};
+    border: 0;
+    border-radius: {r_sm};
+    padding: 7px 14px;
+    font-size: {fs_caption};
+    font-weight: 700;
+}}
+QPushButton#primaryButton:hover {{ background: #A9E1FF; }}
+QPushButton#primaryButton:pressed {{ background: #74C0EA; }}
+QPushButton#secondaryButton {{
+    background: {surface};
+    border: 1px solid {hairline_strong};
+    color: {text};
+}}
+QPushButton#ghostButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    color: {text_soft};
+}}
+QPushButton#ghostButton:hover {{ background: {surface}; color: {text}; }}
+QPushButton#dangerButton {{
+    background: transparent;
+    border: 1px solid rgba(255, 142, 134, 90);
+    color: {danger};
+}}
+QPushButton#dangerButton:hover {{ background: rgba(255, 142, 134, 26); }}
+QPushButton#toolbarButton {{
+    background: transparent;
+    border: 1px solid {hairline};
+    border-radius: {r_xs};
+    color: {text_soft};
+    padding: 2px 8px;
+    min-height: 22px;
+    font-size: {fs_caption};
+    font-weight: 600;
+}}
+QPushButton#toolbarButton:hover {{ background: {surface}; color: {text}; }}
+QToolButton#collapsibleHeader {{
+    background: {surface};
+    border: 1px solid {hairline};
+    border-radius: {r_sm};
+    color: {text_soft};
+    padding: 7px 10px;
+    text-align: left;
+    font-size: {fs_body};
+    font-weight: 600;
+}}
+QToolButton#collapsibleHeader:hover {{ background: {surface_high}; color: {text}; }}
+QFrame#scenarioActionCard, QFrame#scenarioBranchCard {{
+    background: {glass};
+    border: 1px solid {hairline};
+    border-radius: {r_md};
+}}
+QGroupBox#scenarioBranchCard {{
+    background: {surface};
+    border: 1px solid {hairline};
+    border-radius: {r_md};
+    margin-top: 10px;
+    padding: 10px 12px 12px 12px;
+    color: {text_soft};
+    font-size: {fs_caption};
+    font-weight: 600;
+}}
+QGroupBox#scenarioBranchCard::title {{
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 4px;
+    color: {text_soft};
+}}
+QSplitter::handle {{ background: {hairline}; }}
+QSplitter::handle:horizontal {{ width: 1px; }}
+QListWidget#voiceLibraryList {{
+    background: {surface};
+    border: 1px solid {hairline};
+    border-radius: {r_md};
+    padding: 4px;
+}}
+QListWidget#voiceLibraryList::item {{ padding: 7px 8px; border-radius: {r_xs}; color: {text_soft}; }}
+QListWidget#voiceLibraryList::item:selected {{ background: {surface_high}; color: {text}; }}
+
+/* ---------------------------------------------------------------- plugins / skills */
+QFrame#hudPluginRow {{
+    background: {glass};
+    border: 1px solid {hairline};
+    border-radius: {r_sm};
+}}
+QFrame#skillCard {{
+    background: {glass};
+    border: 1px solid {hairline};
+    border-radius: {r_lg};
+}}
+QLabel#skillCardTitle {{ color: {text}; font-size: {fs_lead}; font-weight: 650; }}
+QLabel#skillCardNote {{ color: {text_soft}; font-size: {fs_body}; }}
+
+/* ---------------------------------------------------------------- focus */
+QToolButton#hudRailButton:focus, QToolButton#hudIconButton:focus,
+QPushButton#hudSidebarItem:focus, QPushButton#toolbarButton:focus,
+QToolButton#collapsibleHeader:focus {{
+    border: 1px solid {accent_line};
+}}
+QCheckBox::indicator:focus {{ border: 2px solid {accent}; }}
+QListWidget#settingsSidebar:focus {{ border: 1px solid {accent_line}; border-radius: {r_sm}; }}
+QListWidget#scenarioList:focus {{ border: 1px solid {accent_line}; border-radius: {r_sm}; }}
+QComboBox:focus, QPushButton#secondaryButton:focus, QPushButton#ghostButton:focus,
+QPushButton#dangerButton:focus {{
+    border-color: {accent_line};
+}}
+QPushButton#primaryButton:focus {{ border: 1px solid rgba(2, 16, 24, 140); }}
 
 /* ---------------------------------------------------------------- misc */
 QToolTip {{

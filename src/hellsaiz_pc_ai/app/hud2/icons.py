@@ -260,6 +260,10 @@ def _draw(name: str, painter: QPainter) -> None:
         path.moveTo(12, 3.5)
         path.arcTo(QRectF(3.5, 3.5, 17, 17), 90, -180)
         path.closeSubpath()
+    elif name == "panel":
+        path.addRoundedRect(QRectF(3.5, 4.5, 17, 15), 3, 3)
+        path.moveTo(9.5, 5)
+        path.lineTo(9.5, 19)
     elif name == "expand":
         path.moveTo(4, 9)
         path.lineTo(4, 4)

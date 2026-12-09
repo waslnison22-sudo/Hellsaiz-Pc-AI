@@ -30,8 +30,11 @@ class SettingsSidebar(QWidget):
         self._list.setObjectName("settingsSidebar")
         self._list.setFixedWidth(196)
         self._list.setFrameShape(QListWidget.Shape.NoFrame)
+        self._list.setAccessibleName("Разделы настроек")
+        self._list.setToolTip("Разделы настроек: стрелки вверх и вниз переключают раздел.")
         self._list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         layout.addWidget(self._list, 0)
 
         self._stack = QStackedWidget()

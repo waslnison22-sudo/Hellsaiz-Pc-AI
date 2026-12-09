@@ -24,9 +24,13 @@ requires_qt = pytest.mark.skipif(
 class _FakeButton:
     def __init__(self) -> None:
         self.enabled = None
+        self.tooltip = ""
 
     def setEnabled(self, value: bool) -> None:  # noqa: N802 (Qt naming)
         self.enabled = value
+
+    def setToolTip(self, value: str) -> None:  # noqa: N802 (Qt naming)
+        self.tooltip = value
 
 
 # ------------------------------------------------------------------ scenario gating

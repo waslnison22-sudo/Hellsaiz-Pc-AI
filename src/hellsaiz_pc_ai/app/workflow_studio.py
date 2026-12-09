@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from hellsaiz_pc_ai.core.registry import ToolRegistry, ToolSpec
+from hellsaiz_pc_ai.app.hud2.widgets import ElidedLabel
 from hellsaiz_pc_ai.workflows.graph import GraphNode, WorkflowGraph
 from hellsaiz_pc_ai.workflows.library import WorkflowLibrary
 from hellsaiz_pc_ai.workflows.qt_canvas import WorkflowCanvas
@@ -263,6 +264,13 @@ def _make_templates(allowed_apps: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 class TemplateGalleryDialog(QDialog):
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        # Same reveal as the palette, history and agent panels: one family.
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="scenario-templates")
+
     def __init__(self, templates: list[dict[str, Any]], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Готовые сценарии")
@@ -278,6 +286,7 @@ class TemplateGalleryDialog(QDialog):
         self.description.setObjectName("secondaryText")
         layout.addWidget(self.list_widget, 1)
         layout.addWidget(self.description)
+        self._templates = templates
         for index, template in enumerate(templates):
             item = QListWidgetItem(template["title"])
             item.setData(Qt.ItemDataRole.UserRole, index)
@@ -293,7 +302,6 @@ class TemplateGalleryDialog(QDialog):
         buttons.accepted.connect(self._choose)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self._templates = templates
 
     def _show_description(self, row: int) -> None:
         if 0 <= row < len(self._templates):
@@ -307,6 +315,12 @@ class TemplateGalleryDialog(QDialog):
 
 
 class ActionPickerDialog(QDialog):
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="scenario-actions")
+
     def __init__(self, specs: list[ToolSpec], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Добавить действие")
@@ -353,6 +367,12 @@ class ActionPickerDialog(QDialog):
 
 
 class PauseActionDialog(QDialog):
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="scenario-pause")
+
     def __init__(self, seconds: float = 1.0, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Настроить паузу")
@@ -376,6 +396,12 @@ class PauseActionDialog(QDialog):
 
 
 class ToolActionDialog(QDialog):
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="scenario-tool-action")
+
     def __init__(
         self,
         registry: ToolRegistry,
@@ -720,9 +746,13 @@ class WorkflowStudioPage(QWidget):
         self.editability_notice.hide()
         builder_outer.addWidget(self.editability_notice)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.builder_scroll = QScrollArea()
+        self.builder_scroll.setWidgetResizable(True)
+        self.builder_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.builder_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        scroll = self.builder_scroll
         self.builder_fields = QWidget()
         self.builder_fields_layout = QVBoxLayout(self.builder_fields)
         self.builder_fields_layout.setContentsMargins(4, 4, 8, 8)
@@ -745,7 +775,7 @@ class WorkflowStudioPage(QWidget):
         map_tab = QWidget()
         map_layout = QVBoxLayout(map_tab)
         map_toolbar = QHBoxLayout()
-        map_hint = QLabel("Перетаскивай блоки, чтобы изменить расположение схемы.")
+        map_hint = ElidedLabel("Перетаскивай блоки, чтобы изменить расположение схемы.")
         map_hint.setObjectName("secondaryText")
         self.fit_button = QPushButton("По размеру")
         self.reset_layout_button = QPushButton("Сбросить расположение")
@@ -792,10 +822,12 @@ class WorkflowStudioPage(QWidget):
         footer = QHBoxLayout(footer_bar)
         footer.setContentsMargins(12, 8, 12, 8)
         footer.setSpacing(10)
-        self.status_label = QLabel("Сценарии сохраняются только на этом компьютере.")
+        # Both footer texts elide instead of pushing «Сохранить»/«Запустить» out
+        # of the window when a save fails with a long system message.
+        self.status_label = ElidedLabel("Сценарии сохраняются только на этом компьютере.")
         self.status_label.setObjectName("scenarioStatus")
         footer.addWidget(self.status_label, 1)
-        self.launch_status = QLabel("Добавь хотя бы одно действие")
+        self.launch_status = ElidedLabel("Добавь хотя бы одно действие")
         self.launch_status.setObjectName("secondaryText")
         footer.addWidget(self.launch_status)
         self.save_button = QPushButton("Сохранить")
@@ -805,6 +837,11 @@ class WorkflowStudioPage(QWidget):
         footer.addWidget(self.save_button)
         footer.addWidget(self.run_button)
         root.addWidget(footer_bar)
+
+        self.delete_button.setToolTip("Выбери сценарий в библиотеке, чтобы удалить его.")
+        self.save_button.setToolTip("Нет несохранённых изменений")
+        self.run_button.setToolTip("Добавь хотя бы одно действие")
+        self.search_edit.setClearButtonEnabled(True)
 
         self.new_button.clicked.connect(self.new_scenario)
         self.template_button.clicked.connect(self.choose_template)
@@ -1085,6 +1122,7 @@ class WorkflowStudioPage(QWidget):
             return
         self._dirty = True
         self.save_button.setEnabled(True)
+        self.save_button.setToolTip("Сохранить изменения")
         self.status_label.setText("Есть несохранённые изменения. Нажми «Сохранить».")
         self._update_preview()
 
@@ -1162,11 +1200,17 @@ class WorkflowStudioPage(QWidget):
         )
         self.launch_status.setText(message)
         self.run_button.setEnabled(enabled)
+        self.run_button.setToolTip(message)
 
     def _update_library_actions(self) -> None:
         """Delete is only meaningful with a library selection."""
         has_selection = bool(self.scenario_list.selectedItems())
         self.delete_button.setEnabled(has_selection)
+        self.delete_button.setToolTip(
+            "Удалить выбранный сценарий"
+            if has_selection
+            else "Выбери сценарий в библиотеке, чтобы удалить его."
+        )
 
     def _describe_draft_action(self, action: dict[str, Any]) -> tuple[str, str]:
         if action.get("kind") == "wait":
@@ -1322,6 +1366,7 @@ class WorkflowStudioPage(QWidget):
         self._loading = False
         self._dirty = False
         self.save_button.setEnabled(False)
+        self.save_button.setToolTip("Нет несохранённых изменений")
         self._update_launch_state()
         self._update_library_actions()
         self._sync_trigger_page()
@@ -1337,6 +1382,7 @@ class WorkflowStudioPage(QWidget):
         self.editability_notice.setText(message)
         self.editability_notice.show()
         self.save_button.setEnabled(False)
+        self.save_button.setToolTip("Сложный сценарий: сохранение в простом редакторе недоступно")
         self._update_launch_state()
         self._update_library_actions()
         self._update_preview(graph)
@@ -1562,6 +1608,7 @@ class WorkflowStudioPage(QWidget):
         self._selected_graph = graph
         self._dirty = False
         self.save_button.setEnabled(False)
+        self.save_button.setToolTip("Нет несохранённых изменений")
         self.delete_button.setEnabled(True)
         self.run_button.setEnabled(True)
         self._update_preview(graph)

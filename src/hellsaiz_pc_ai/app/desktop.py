@@ -75,6 +75,7 @@ from hellsaiz_pc_ai.app.file_access import (
     save_file_access_settings,
 )
 from hellsaiz_pc_ai.app.shortcuts import ensure_desktop_shortcut
+from hellsaiz_pc_ai.app.settings_search import find_settings_tab, search_result_text
 from hellsaiz_pc_ai.app import fx_bridge
 from hellsaiz_pc_ai.app.plugin_runtime import runtime as plugin_runtime
 from hellsaiz_pc_ai.app.single_instance import SingleInstanceLock
@@ -992,7 +993,7 @@ def main() -> int:
     capabilities_layout.setContentsMargins(14, 10, 14, 10)
     capabilities_layout.setSpacing(6)
     capabilities_hint = QLabel("Нажми на пример — он подставится в поле ввода:")
-    capabilities_hint.setStyleSheet("color:#A6A29C; font-size:12px;")
+    capabilities_hint.setObjectName("hud-help")
     capabilities_layout.addWidget(capabilities_hint)
     capabilities_examples = (
         "помощь",
@@ -1119,7 +1120,7 @@ def main() -> int:
     profile_layout.setSpacing(10)
 
     profile_heading = QLabel("Профиль ИИ и голос")
-    profile_heading.setStyleSheet("color:#A6A29C; font-size:12px;")
+    profile_heading.setObjectName("hud-help")
     profile_layout.addWidget(profile_heading)
 
     provider_profile_store_path = settings.workflows_path.parent / "provider_profiles.json"
@@ -1173,7 +1174,7 @@ def main() -> int:
     gigachat_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
     gigachat_key_edit.setPlaceholderText("Authorization key из кабинета GigaChat API")
     gigachat_key_status = QLabel("Ключ хранится через Windows DPAPI.")
-    gigachat_key_status.setStyleSheet("color:#A6A29C; font-size:12px;")
+    gigachat_key_status.setObjectName("hud-help")
     gigachat_key_row.addWidget(gigachat_key_label)
     gigachat_key_row.addWidget(gigachat_key_edit, 1)
     profile_layout.addLayout(gigachat_key_row)
@@ -1244,7 +1245,7 @@ def main() -> int:
     profile_layout.addLayout(persona_row)
     profile_footer = QHBoxLayout()
     profile_status = QLabel("Параметры сохраняются локально.")
-    profile_status.setStyleSheet("color:#A6A29C; font-size:12px;")
+    profile_status.setObjectName("hud-help")
     profile_apply_button = QPushButton("Применить и сохранить")
     profile_footer.addWidget(profile_status, 1)
     profile_footer.addWidget(profile_apply_button)
@@ -1789,14 +1790,14 @@ def main() -> int:
     reminder_page = QWidget()
     reminder_layout = QVBoxLayout(reminder_page)
     reminder_title = QLabel("Напоминания")
-    reminder_title.setStyleSheet("font-size:22px; font-weight:650; color:#F2EFEA;")
+    reminder_title.setObjectName("hud-screen-title")
     reminder_layout.addWidget(reminder_title)
     reminder_description = QLabel(
         "Записи хранятся локально. Они срабатывают, пока Hellsaiz PC AI запущен; "
         "просроченные напоминания будут показаны после следующего запуска."
     )
     reminder_description.setWordWrap(True)
-    reminder_description.setStyleSheet("color:#A6A29C;")
+    reminder_description.setObjectName("hud-help")
     reminder_layout.addWidget(reminder_description)
     reminder_list = QListWidget()
     reminder_layout.addWidget(reminder_list, 1)
@@ -1816,7 +1817,7 @@ def main() -> int:
     )
     reminder_empty_text.setWordWrap(True)
     reminder_empty_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    reminder_empty_text.setStyleSheet("color:#A6A29C;")
+    reminder_empty_text.setObjectName("hud-help")
     reminder_empty_layout.addWidget(reminder_empty_text)
     reminder_empty.hide()
     reminder_layout.addWidget(reminder_empty, 1)
@@ -1828,7 +1829,7 @@ def main() -> int:
     reminder_buttons.addStretch(1)
     reminder_layout.addLayout(reminder_buttons)
     reminder_status = QLabel("Напоминания сохраняются в локальной базе SQLite.")
-    reminder_status.setStyleSheet("color:#A6A29C;")
+    reminder_status.setObjectName("hud-help")
     reminder_layout.addWidget(reminder_status)
 
     def refresh_reminder_list() -> None:
@@ -1891,7 +1892,7 @@ def main() -> int:
         "Полный фоновый обход всех дисков не выполняется."
     )
     apps_hint.setWordWrap(True)
-    apps_hint.setStyleSheet("color:#A6A29C;")
+    apps_hint.setObjectName("hud-help")
     apps_layout.addWidget(apps_hint)
     apps_list = QListWidget()
     apps_layout.addWidget(apps_list, 1)
@@ -1904,7 +1905,7 @@ def main() -> int:
     apps_buttons.addWidget(register_app_button)
     apps_layout.addLayout(apps_buttons)
     apps_status = QLabel("Каталог приложений хранится локально.")
-    apps_status.setStyleSheet("color:#A6A29C;")
+    apps_status.setObjectName("hud-help")
     apps_layout.addWidget(apps_status)
 
     catalog_path = settings.workflows_path.parent / "apps.json"
@@ -2010,14 +2011,14 @@ def main() -> int:
     wallpaper_layout.setContentsMargins(0, 6, 0, 10)
     wallpaper_layout.setSpacing(10)
     wallpaper_title = QLabel("Оформление и обои")
-    wallpaper_title.setStyleSheet("font-size:22px; font-weight:650; color:#F2EFEA;")
+    wallpaper_title.setObjectName("hud-screen-title")
     wallpaper_layout.addWidget(wallpaper_title)
     wallpaper_description = QLabel(
         "Выбери статичное изображение или GIF для фона приложения. "
         "Файл хранится только на этом компьютере. По умолчанию используется чистый чёрный фон."
     )
     wallpaper_description.setWordWrap(True)
-    wallpaper_description.setStyleSheet("color:#A6A29C;")
+    wallpaper_description.setObjectName("hud-help")
     wallpaper_layout.addWidget(wallpaper_description)
 
     wallpaper_preview = QFrame()
@@ -2026,7 +2027,7 @@ def main() -> int:
     wallpaper_preview_layout = QVBoxLayout(wallpaper_preview)
     wallpaper_preview_layout.setContentsMargins(22, 20, 22, 20)
     wallpaper_preview_title = QLabel("Предпросмотр")
-    wallpaper_preview_title.setStyleSheet("color:#A6A29C; font-size:12px;")
+    wallpaper_preview_title.setObjectName("hud-help")
     wallpaper_preview_layout.addWidget(wallpaper_preview_title)
     wallpaper_status = QLabel("Используется чистый чёрный фон.")
     wallpaper_status.setWordWrap(True)
@@ -2052,7 +2053,7 @@ def main() -> int:
     wallpaper_actions.addWidget(wallpaper_fit_combo, 1)
     wallpaper_layout.addLayout(wallpaper_actions)
     wallpaper_limit = QLabel("Форматы: PNG, JPG, WEBP, BMP, GIF · максимум 100 МБ")
-    wallpaper_limit.setStyleSheet("color:#A6A29C; font-size:12px;")
+    wallpaper_limit.setObjectName("hud-help")
     wallpaper_layout.addWidget(wallpaper_limit)
 
     def persist_wallpaper_status() -> None:
@@ -2111,14 +2112,14 @@ def main() -> int:
     voices_layout.setContentsMargins(28, 24, 28, 24)
     voices_layout.setSpacing(12)
     voices_title = QLabel("Голоса")
-    voices_title.setStyleSheet("font-size:22px; font-weight:650; color:#F2EFEA;")
+    voices_title.setObjectName("hud-screen-title")
     voices_layout.addWidget(voices_title)
     voices_description = QLabel(
         "Локальные нейросетевые голоса Piper. Скачанная модель работает без интернета. "
         "Условия лицензии отличаются у разных голосов — перед использованием открой MODEL_CARD."
     )
     voices_description.setWordWrap(True)
-    voices_description.setStyleSheet("color:#A6A29C;")
+    voices_description.setObjectName("hud-help")
     voices_layout.addWidget(voices_description)
     from hellsaiz_pc_ai.speech import tts_engines
 
@@ -2156,7 +2157,7 @@ def main() -> int:
     refresh_tts_voices(tts_prefs.engine, tts_prefs.voice)
     def _voices_section(title: str, caption: str = "") -> None:
         heading = QLabel(title)
-        heading.setObjectName("sectionTitle")
+        heading.setObjectName("hud-subhead")
         voices_layout.addWidget(heading)
         if caption:
             note = QLabel(caption)
@@ -2232,7 +2233,7 @@ def main() -> int:
         "Совет: голос Денис звучит механически — попробуй Дмитрия, Ирину или Руслана из списка."
     )
     voices_hint.setWordWrap(True)
-    voices_hint.setStyleSheet("color:#A6A29C; font-size:12px;")
+    voices_hint.setObjectName("hud-help")
     voices_layout.addWidget(voices_hint)
     _voices_section(
         "Русские голоса Piper",
@@ -2249,6 +2250,7 @@ def main() -> int:
         recommended_button.setToolTip(f"Скачать и прослушать: {recommended_voice_id}")
         recommended_voice_row.addWidget(recommended_button)
         recommended_voice_buttons.append((recommended_button, recommended_voice_id))
+    recommended_voice_row.addStretch(1)
     voices_layout.addLayout(recommended_voice_row)
 
     voice_library_dir = settings.workflows_path.parent / "voices"
@@ -2267,15 +2269,20 @@ def main() -> int:
     voices_layout.addLayout(voice_download_row)
 
     installed_voices_list = QListWidget()
-    voices_layout.addWidget(installed_voices_list, 1)
     installed_voices_list.setObjectName("voiceLibraryList")
+    # A list inside a scrollable page has no natural height: without a floor it
+    # collapses to nothing and the page reads as if no voice were installed.
+    installed_voices_list.setMinimumHeight(180)
+    installed_voices_list.setAccessibleName("Установленные голоса")
+    installed_voices_list.setToolTip("Установленные голоса Piper. Двойной щелчок выбирает голос.")
+    voices_layout.addWidget(installed_voices_list, 1)
     voices_empty = QFrame()
     voices_empty.setObjectName("voicesEmpty")
     empty_layout = QVBoxLayout(voices_empty)
     empty_layout.setContentsMargins(16, 16, 16, 16)
     empty_layout.setSpacing(6)
     empty_title = QLabel("Голосов пока нет")
-    empty_title.setObjectName("sectionTitle")
+    empty_title.setObjectName("hud-subhead")
     empty_layout.addWidget(empty_title)
     empty_text = QLabel(
         "Выбери голос выше и нажми «Загрузить голос» — модель скачается локально "
@@ -2368,7 +2375,7 @@ def main() -> int:
         "Голоса ещё не загружены. Русские модели medium обычно занимают около 60–70 МБ."
     )
     voices_status.setWordWrap(True)
-    voices_status.setStyleSheet("color:#A6A29C;")
+    voices_status.setObjectName("hud-help")
     voices_layout.addWidget(voices_status)
 
     voices_error_notice = QFrame()
@@ -2443,6 +2450,7 @@ def main() -> int:
             voices_status.setText("Дождись завершения текущей загрузки.")
             return
         download_voice_button.setEnabled(False)
+        empty_download.setEnabled(False)
         voices_status.setText(f"Загружаю {voice_id}: модель, конфигурацию и MODEL_CARD…")
         worker = VoiceDownloadWorker(voice_id, voice_library_dir)
         voice_download_workers.append(worker)
@@ -2459,11 +2467,16 @@ def main() -> int:
         worker.completed.connect(downloaded)
         worker.failed.connect(failed)
         worker.finished.connect(lambda: download_voice_button.setEnabled(True))
+        worker.finished.connect(lambda: empty_download.setEnabled(True))
         worker.finished.connect(
             lambda: voice_download_workers.remove(worker)
             if worker in voice_download_workers else None
         )
         worker.start()
+
+    # The empty state is a real call to action, not decoration: it downloads the
+    # voice selected above, exactly like the primary download button.
+    empty_download.clicked.connect(download_selected_voice)
 
     def persist_voice_profile() -> None:
         profile_path = settings.workflows_path.parent / "ai_profile.json"
@@ -2638,6 +2651,7 @@ def main() -> int:
     voices_scroll = QScrollArea()
     voices_scroll.setWidgetResizable(True)
     voices_scroll.setFrameShape(QFrame.Shape.NoFrame)
+    voices_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     voices_scroll.setWidget(voices_page)
     tabs.addTab(voices_scroll, "Голоса")
     refresh_system_voice_list()
@@ -2660,8 +2674,19 @@ def main() -> int:
     settings_search.setObjectName("settingsSearch")
     settings_search.setPlaceholderText("Поиск по настройкам…")
     settings_search.setClearButtonEnabled(True)
+    settings_search.setAccessibleName("Поиск по настройкам")
     settings_search.setFixedWidth(260)
     settings_header.addWidget(settings_search)
+    from hellsaiz_pc_ai.app.hud2.widgets import ElidedLabel
+
+    settings_search_hint = ElidedLabel("")
+    settings_search_hint.setObjectName("hud-help")
+    settings_search_hint.setAccessibleName("Результат поиска по настройкам")
+    settings_search_hint.setVisible(False)
+    settings_header.addWidget(settings_search_hint, 1)
+    # Without an explicit stretch the hidden hint leaves the search as the only
+    # layout item, and QBoxLayout centres it in the row.
+    settings_header.addStretch(1)
     settings_layout.addLayout(settings_header)
 
     from hellsaiz_pc_ai.app.settings_sidebar import SettingsSidebar
@@ -2678,6 +2703,7 @@ def main() -> int:
         tab_scroll = QScrollArea()
         tab_scroll.setWidgetResizable(True)
         tab_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        tab_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         tab_scroll.setWidget(tab_page)
         settings_tabs.addTab(tab_scroll, name)
         return tab_page, tab_layout
@@ -3025,14 +3051,14 @@ def main() -> int:
     plugins_panel = PluginsPanel()
     plugins_tab_layout.addWidget(plugins_panel, 1)
     provider_title = QLabel("DeepSeek")
-    provider_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    provider_title.setObjectName("hud-subhead")
     provider_tab_layout.addWidget(provider_title)
     provider_hint = QLabel(
         "Локальный режим работает с dsh на этом компьютере и не отправляет запросы "
         "в сеть. Облачный режим отправляет сообщения на api.deepseek.com."
     )
     provider_hint.setWordWrap(True)
-    provider_hint.setStyleSheet("color:#A6A29C;")
+    provider_hint.setObjectName("hud-help")
     provider_tab_layout.addWidget(provider_hint)
     provider_mode_combo = QComboBox()
     provider_mode_combo.addItem("Локальный dsh (127.0.0.1:8000)", "local")
@@ -3052,7 +3078,7 @@ def main() -> int:
     provider_key_row.addWidget(provider_key_edit, 1)
     provider_tab_layout.addLayout(provider_key_row)
     provider_key_status = QLabel("Ключ хранится через Windows DPAPI.")
-    provider_key_status.setStyleSheet("color:#A6A29C;")
+    provider_key_status.setObjectName("hud-help")
     provider_tab_layout.addWidget(provider_key_status)
     provider_buttons = QHBoxLayout()
     provider_check_button = QPushButton("Проверить соединение")
@@ -3063,7 +3089,7 @@ def main() -> int:
     provider_tab_layout.addLayout(provider_buttons)
     provider_status = QLabel("Соединение ещё не проверялось.")
     provider_status.setWordWrap(True)
-    provider_status.setStyleSheet("color:#A6A29C;")
+    provider_status.setObjectName("hud-help")
     provider_tab_layout.addWidget(provider_status)
     provider_workers: list[QThread] = []
 
@@ -3180,15 +3206,20 @@ def main() -> int:
     apps_toggle.toggled.connect(toggle_apps_section)
     settings_layout.addWidget(settings_tabs, 1)
     settings_title = QLabel("Настройки")
-    settings_title.setStyleSheet("font-size:22px; font-weight:650; color:#F2EFEA;")
+    settings_title.setObjectName("hud-screen-title")
     # the shell header already names the page
     settings_title.hide()
     appearance_tab_layout.addWidget(wallpaper_page)
-    diagnostics_tab_layout.addWidget(QLabel(f"История: {settings.database_path}"))
-    diagnostics_tab_layout.addWidget(QLabel(f"Сценарии: {settings.workflows_path}"))
+    # Full paths are long; eliding keeps the value readable and the full text in
+    # the tooltip instead of letting the label run under the scroll edge.
+    for path_hint in (
+        f"История: {settings.database_path}",
+        f"Сценарии: {settings.workflows_path}",
+    ):
+        diagnostics_tab_layout.addWidget(ElidedLabel(path_hint))
 
     speech_title = QLabel("Распознавание речи")
-    speech_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    speech_title.setObjectName("hud-subhead")
     speech_tab_layout.addWidget(speech_title)
 
     stt_engine_row = QHBoxLayout()
@@ -3274,14 +3305,14 @@ def main() -> int:
     speech_tab_layout.addLayout(microphone_row)
     microphone_status = QLabel("Входное устройство по умолчанию.")
     microphone_status.setWordWrap(True)
-    microphone_status.setStyleSheet("color:#A6A29C;")
+    microphone_status.setObjectName("hud-help")
     speech_tab_layout.addWidget(microphone_status)
 
     stt_status = QLabel(
         "Распознавание работает локально. Whisper.cpp активируется только при выборе и указании обоих файлов."
     )
     stt_status.setWordWrap(True)
-    stt_status.setStyleSheet("color:#A6A29C;")
+    stt_status.setObjectName("hud-help")
     speech_tab_layout.addWidget(stt_status)
 
     always_listen_check = QCheckBox(
@@ -3291,7 +3322,7 @@ def main() -> int:
     speech_tab_layout.addWidget(always_listen_check)
     wake_listener_status = QLabel("Фоновое прослушивание выключено.")
     wake_listener_status.setWordWrap(True)
-    wake_listener_status.setStyleSheet("color:#A6A29C;")
+    wake_listener_status.setObjectName("hud-help")
     speech_tab_layout.addWidget(wake_listener_status)
     speech_health_button = QPushButton("Проверить состояние приложения")
     speech_health_button.setAccessibleDescription(
@@ -3300,7 +3331,7 @@ def main() -> int:
     diagnostics_tab_layout.addWidget(speech_health_button)
     health_summary_status = QLabel("Диагностика ещё не запускалась.")
     health_summary_status.setAccessibleName("Итог диагностики")
-    health_summary_status.setStyleSheet("font-weight:650; color:#F2EFEA;")
+    health_summary_status.setObjectName("hud-cardTitle")
     diagnostics_tab_layout.addWidget(health_summary_status)
     speech_health_status = QLabel(
         "Проверяются голосовые компоненты, SQLite, сценарии и пользовательское хранилище."
@@ -3312,18 +3343,18 @@ def main() -> int:
     )
     speech_health_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     speech_health_status.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-    speech_health_status.setStyleSheet("color:#A6A29C;")
+    speech_health_status.setObjectName("hud-help")
     diagnostics_tab_layout.addWidget(speech_health_status)
 
     vosk_diag_title = QLabel("Голосовая модель (Vosk)")
-    vosk_diag_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    vosk_diag_title.setObjectName("hud-subhead")
     diagnostics_tab_layout.addWidget(vosk_diag_title)
     vosk_diag_help = QLabel(
         "Офлайн-распознавание речи работает, когда локальная русская модель Vosk "
         "установлена. Модель занимает около 45 МБ и остаётся на этом компьютере."
     )
     vosk_diag_help.setWordWrap(True)
-    vosk_diag_help.setStyleSheet("color:#A6A29C;")
+    vosk_diag_help.setObjectName("hud-help")
     diagnostics_tab_layout.addWidget(vosk_diag_help)
     vosk_diag_buttons = QHBoxLayout()
     vosk_diag_check_button = QPushButton("Проверить")
@@ -3333,7 +3364,7 @@ def main() -> int:
     diagnostics_tab_layout.addLayout(vosk_diag_buttons)
     vosk_diag_status = QLabel("")
     vosk_diag_status.setWordWrap(True)
-    vosk_diag_status.setStyleSheet("color:#A6A29C;")
+    vosk_diag_status.setObjectName("hud-help")
     diagnostics_tab_layout.addWidget(vosk_diag_status)
 
     def refresh_vosk_diag_status() -> None:
@@ -3688,14 +3719,14 @@ def main() -> int:
     ocr_model_state = {"ready": False}
 
     ocr_title = QLabel("Распознавание экрана")
-    ocr_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    ocr_title.setObjectName("hud-subhead")
     diagnostics_tab_layout.addWidget(ocr_title)
     ocr_help = QLabel(
         "OCR работает локально на основном мониторе. Снимок не сохраняется и не отправляется "
         "в сеть. Русские ONNX-модели загружаются только после нажатия кнопки."
     )
     ocr_help.setWordWrap(True)
-    ocr_help.setStyleSheet("color:#A6A29C;")
+    ocr_help.setObjectName("hud-help")
     diagnostics_tab_layout.addWidget(ocr_help)
 
     ocr_enabled_check = QCheckBox("Разрешить команду «прочитай текст на экране»")
@@ -3712,7 +3743,7 @@ def main() -> int:
 
     ocr_status = QLabel("Проверяю наличие локальных моделей OCR…")
     ocr_status.setWordWrap(True)
-    ocr_status.setStyleSheet("color:#A6A29C;")
+    ocr_status.setObjectName("hud-help")
     diagnostics_tab_layout.addWidget(ocr_status)
 
     def persist_vision_settings() -> bool:
@@ -3825,7 +3856,7 @@ def main() -> int:
     QTimer.singleShot(0, lambda: start_ocr_models_worker(download=False))
 
     file_access_title = QLabel("Доступ к файлам")
-    file_access_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    file_access_title.setObjectName("hud-subhead")
     files_tab_layout.addWidget(file_access_title)
     file_access_help = QLabel(
         "Помощник работает только внутри этих папок. Поиск, чтение и открытие доступны сразу. "
@@ -3833,7 +3864,7 @@ def main() -> int:
         "Удаление и перезапись файлов голосовыми командами недоступны."
     )
     file_access_help.setWordWrap(True)
-    file_access_help.setStyleSheet("color:#A6A29C;")
+    file_access_help.setObjectName("hud-help")
     files_tab_layout.addWidget(file_access_help)
 
     file_roots_list = QListWidget()
@@ -3854,7 +3885,7 @@ def main() -> int:
     files_tab_layout.addWidget(allow_file_writes_check)
     file_access_status = QLabel("Папки доступа хранятся локально.")
     file_access_status.setWordWrap(True)
-    file_access_status.setStyleSheet("color:#A6A29C;")
+    file_access_status.setObjectName("hud-help")
     files_tab_layout.addWidget(file_access_status)
 
     def refresh_file_roots_list() -> None:
@@ -3926,7 +3957,7 @@ def main() -> int:
     allow_file_writes_check.toggled.connect(toggle_file_write_permission)
 
     network_title = QLabel("Сеть и v2RayTun")
-    network_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    network_title.setObjectName("hud-subhead")
     network_tab_layout.addWidget(network_title)
     network_help = QLabel(
         "Выбери официальный клиент вручную и укажи локальный HTTP-порт прокси из его настроек. "
@@ -3934,7 +3965,7 @@ def main() -> int:
         "выполняется в самом v2RayTun."
     )
     network_help.setWordWrap(True)
-    network_help.setStyleSheet("color:#A6A29C;")
+    network_help.setObjectName("hud-help")
     network_tab_layout.addWidget(network_help)
 
     v2raytun_exe_row = QHBoxLayout()
@@ -3975,7 +4006,7 @@ def main() -> int:
 
     network_status = QLabel("Прокси ещё не проверен.")
     network_status.setWordWrap(True)
-    network_status.setStyleSheet("color:#A6A29C;")
+    network_status.setObjectName("hud-help")
     network_tab_layout.addWidget(network_status)
 
     def persist_network_settings() -> bool:
@@ -4061,7 +4092,7 @@ def main() -> int:
     launch_v2raytun_check.toggled.connect(lambda _checked: persist_network_settings())
 
     telegram_title = QLabel("Telegram")
-    telegram_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    telegram_title.setObjectName("hud-subhead")
     network_tab_layout.addWidget(telegram_title)
     telegram_help = QLabel(
         "Отдельный локальный бот без ИИ. Команды доступны только указанным user ID и chat ID. "
@@ -4069,7 +4100,7 @@ def main() -> int:
         "напоминаний; запуск программ и shell-команд запрещён."
     )
     telegram_help.setWordWrap(True)
-    telegram_help.setStyleSheet("color:#A6A29C;")
+    telegram_help.setObjectName("hud-help")
     network_tab_layout.addWidget(telegram_help)
 
     telegram_token_input = QLineEdit()
@@ -4085,7 +4116,7 @@ def main() -> int:
         "Токен защищён DPAPI и сохранён."
         if bool(telegram_settings.token) else "Токен не сохранён."
     )
-    telegram_token_status.setStyleSheet("color:#A6A29C;")
+    telegram_token_status.setObjectName("hud-help")
     network_tab_layout.addWidget(telegram_token_status)
 
     telegram_users_input = QLineEdit(
@@ -4120,7 +4151,7 @@ def main() -> int:
 
     telegram_status = QLabel("Telegram worker выключен.")
     telegram_status.setWordWrap(True)
-    telegram_status.setStyleSheet("color:#A6A29C;")
+    telegram_status.setObjectName("hud-help")
     network_tab_layout.addWidget(telegram_status)
 
     telegram_status_bridge = TelegramStatusBridge()
@@ -4283,12 +4314,12 @@ def main() -> int:
     telegram_poll_timer.timeout.connect(reap_telegram_worker)
     telegram_poll_timer.start()
     startup_title = QLabel("Автозапуск Windows")
-    startup_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    startup_title.setObjectName("hud-subhead")
     files_tab_layout.addWidget(startup_title)
     startup_check = QCheckBox("Запускать помощника при входе в Windows")
     startup_status = QLabel("Проверяю состояние Планировщика заданий…")
     startup_status.setWordWrap(True)
-    startup_status.setStyleSheet("color:#A6A29C;")
+    startup_status.setObjectName("hud-help")
     files_tab_layout.addWidget(startup_check)
     files_tab_layout.addWidget(startup_status)
     launcher_path = install_root / "HellsaizLauncher.exe" if install_root is not None else None
@@ -4339,7 +4370,7 @@ def main() -> int:
     startup_check.toggled.connect(change_startup_task)
 
     update_title = QLabel("Обновления")
-    update_title.setStyleSheet("color:#c8cdd5; font-size:13px; font-weight:600;")
+    update_title.setObjectName("hud-subhead")
     updates_tab_layout.addWidget(update_title)
     update_preferences_path = settings.workflows_path.parent / "updates.json"
     update_preferences: dict[str, Any] = {"auto_check": True}
@@ -4357,7 +4388,7 @@ def main() -> int:
         "Автопроверка только сообщает о новой версии — установка запускается вручную."
     )
     update_help.setWordWrap(True)
-    update_help.setStyleSheet("color:#A6A29C;")
+    update_help.setObjectName("hud-help")
     updates_tab_layout.addWidget(update_help)
 
     auto_update_check = QCheckBox("Автоматически проверять обновления при запуске")
@@ -4375,7 +4406,7 @@ def main() -> int:
 
     update_status = QLabel(f"Текущая версия: {current_app_version}.")
     update_status.setWordWrap(True)
-    update_status.setStyleSheet("color:#A6A29C;")
+    update_status.setObjectName("hud-help")
     updates_tab_layout.addWidget(update_status)
     update_buttons = QHBoxLayout()
     check_update_button = QPushButton("Проверить обновления")
@@ -4392,30 +4423,36 @@ def main() -> int:
             f"Текущая версия: {current_app_version}. Автообновление недоступно при прямом "
             "запуске EXE. Распакуй portable ZIP и запускай HellsaizLauncher.exe из его корня."
         )
-    def _find_settings_tab(query: str) -> int:
-        needle = query.strip().casefold()
-        if not needle:
-            return -1
-        for index in range(settings_tabs.count()):
-            if needle in settings_tabs.tabText(index).casefold():
-                return index
+    def _settings_page_texts() -> list[list[str]]:
+        pages: list[list[str]] = []
         for index in range(settings_tabs.count()):
             page = settings_tabs.widget(index)
-            for label in page.findChildren(QLabel):
-                if needle in label.text().casefold():
-                    return index
-        return -1
+            pages.append(
+                [label.text() for label in page.findChildren(QLabel)] if page is not None else []
+            )
+        return pages
 
     def _on_settings_search(text: str) -> None:
-        index = _find_settings_tab(text)
+        index = find_settings_tab(settings_tabs, text, _settings_page_texts())
+        message = search_result_text(settings_tabs, text, index)
+        settings_search_hint.setText(message)
+        settings_search_hint.setVisible(bool(message))
         if index >= 0:
             settings_tabs.setCurrentIndex(index)
 
+    def _on_settings_search_edited(text: str) -> None:
+        # A stale result would claim the wrong section is open: clear it as soon
+        # as the query changes, then answer again on Enter.
+        settings_search_hint.setText("")
+        settings_search_hint.setVisible(False)
+
     settings_search.returnPressed.connect(lambda: _on_settings_search(settings_search.text()))
+    settings_search.textChanged.connect(_on_settings_search_edited)
 
     settings_scroll = QScrollArea()
     settings_scroll.setWidgetResizable(True)
     settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
+    settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     settings_scroll.setWidget(settings_page)
     tabs.addTab(settings_scroll, "Настройки")
 

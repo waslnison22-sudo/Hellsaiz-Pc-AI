@@ -25,6 +25,13 @@ from hellsaiz_pc_ai.app import persona as persona_module
 class PersonaDialog(QDialog):
     """One window that ties prompt, voice and companion model together."""
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        # Same family as the palette, history and agent panels: one reveal.
+        from hellsaiz_pc_ai.app import fx_bridge
+
+        fx_bridge.reveal(self, key="persona-dialog")
+
     def __init__(
         self,
         parent: QWidget | None,

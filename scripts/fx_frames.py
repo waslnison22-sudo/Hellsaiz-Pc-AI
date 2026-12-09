@@ -242,6 +242,30 @@ def run_child(scale: float, profile: str, sizes: list[tuple[int, int]], pages: l
                     # The shell's search button is what the palette callback is
                     # wired to; clicking it opens the real command palette.
                     shell.search_button.click()
+                elif page_key.startswith("settings-"):
+                    # settings-<section>: open Настройки, then the named sub-tab.
+                    shell.select("settings")
+                    from hellsaiz_pc_ai.app.settings_sidebar import SettingsSidebar
+
+                    section_names = {
+                        "speech": "речь",
+                        "appearance": "оформление",
+                        "network": "сеть",
+                        "files": "файлы",
+                        "updates": "обновления",
+                        "diagnostics": "диагностика",
+                        "provider": "провайдер",
+                        "plugins": "плагины",
+                        "apps": "приложения",
+                    }
+                    slug = page_key.removeprefix("settings-").casefold()
+                    wanted = section_names.get(slug, slug)
+                    sidebar = window.findChild(SettingsSidebar)
+                    if sidebar is not None:
+                        for index in range(sidebar.count()):
+                            if wanted in sidebar.tabText(index).casefold():
+                                sidebar.setCurrentIndex(index)
+                                break
                 elif shell is not None:
                     shell.select(page_key)
                 app.processEvents()

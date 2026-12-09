@@ -23,6 +23,7 @@ from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2 import motion
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
 from hellsaiz_pc_ai.app.hud2.widgets import (
+    ElidedLabel,
     GhostButton,
     IconButton,
     PrimaryButton,
@@ -141,14 +142,19 @@ class HudShell(QWidget):
         header_layout.setSpacing(10)
         title_box = QVBoxLayout()
         title_box.setSpacing(0)
-        self.title_label = QLabel("")
+        # Elided labels: a long page title must never grow under the search and
+        # window buttons. The full text stays in the tooltip.
+        self.title_label = ElidedLabel("")
         self.title_label.setObjectName("hudPageTitle")
-        self.subtitle_label = QLabel("")
+        self.subtitle_label = ElidedLabel("")
         self.subtitle_label.setObjectName("hudPageSubtitle")
         title_box.addWidget(self.title_label)
         title_box.addWidget(self.subtitle_label)
-        header_layout.addLayout(title_box)
-        header_layout.addStretch(1)
+        header_layout.addLayout(title_box, 1)
+        self.sidebar_button = IconButton("panel", "Свернуть боковую панель", T.text_soft, 30, 16)
+        self.sidebar_button.setVisible(False)
+        self.sidebar_button.clicked.connect(self.toggle_sidebar)
+        header_layout.addWidget(self.sidebar_button)
         self.search_button = GhostButton("Поиск", "search")
         self.search_button.clicked.connect(lambda: self._palette_callback and self._palette_callback())
         header_layout.addWidget(self.search_button)
@@ -292,6 +298,7 @@ class HudShell(QWidget):
         fx_bridge.register_page(spec.key, spec.widget, host)
         if spec.in_rail:
             button = RailButton(spec.icon_name, spec.title)
+            button.setAccessibleName(spec.title)
             button.clicked.connect(lambda _checked=False, key=spec.key: self.select(key))
             self._rail_buttons[spec.key] = button
             insert_at = self.rail_bottom.count() - 1
@@ -322,6 +329,9 @@ class HudShell(QWidget):
         self.subtitle_label.setText(spec.subtitle)
         self.subtitle_label.setVisible(bool(spec.subtitle))
         self._swap_sidebar(spec)
+        # The collapse control only makes sense on screens that own a sidebar.
+        self.sidebar_button.setVisible(spec.sidebar is not None)
+        self._sync_sidebar_tooltip()
         self.stack.setCurrentWidget(spec.widget)
         # Transitions belong to the effect layer: the shell only publishes the
         # change, so a disabled HUD FX means an instant, correct switch.
@@ -347,11 +357,24 @@ class HudShell(QWidget):
     def toggle_sidebar(self) -> None:
         self._sidebar_open = not self._sidebar_open
         target = SIDEBAR_WIDTH if self._sidebar_open else 0
-        motion.animate_width(self.sidebar, target)
-        if not self._sidebar_open:
-            QTimer.singleShot(motion.BASE, lambda: self.sidebar.setVisible(self._sidebar_open))
-        else:
+        if self._sidebar_open:
             self.sidebar.setVisible(True)
+        motion.animate_width(self.sidebar, target)
+        self._sync_sidebar_tooltip()
+        if not self._sidebar_open:
+            # One timer, resolved against the *current* state: a fast
+            # collapse/expand pair must not leave the panel hidden.
+            QTimer.singleShot(motion.BASE, self._finish_sidebar_collapse)
+
+    def _finish_sidebar_collapse(self) -> None:
+        if not self._sidebar_open:
+            self.sidebar.setVisible(False)
+
+    def _sync_sidebar_tooltip(self) -> None:
+        self.sidebar_button.setToolTip(
+            "Свернуть боковую панель" if self._sidebar_open else "Показать боковую панель"
+        )
+        self.sidebar_button.setAccessibleName(self.sidebar_button.toolTip())
 
     # ------------------------------------------------------------------ internals
     def _swap_sidebar(self, spec: PageSpec) -> None:

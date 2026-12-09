@@ -8,6 +8,7 @@ preference and never ticks while the widget is hidden.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QSize, Qt, QVariantAnimation
@@ -21,6 +22,31 @@ PRESS_DURATION_MS = 80
 COLLAPSE_DURATION_MS = 160
 PULSE_DURATION_MS = 1600
 FAST_PULSE_DURATION_MS = 900
+
+_RGBA = re.compile(
+    r"rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(\d{1,3}))?\s*\)",
+    re.IGNORECASE,
+)
+
+
+def _qcolor(value: Any) -> QColor:
+    """A QColor from a name, hex string, or the CSS ``rgba()`` HUD tokens use.
+
+    ``QColor("rgba(255, 255, 255, 18)")`` is invalid: Qt only understands CSS
+    colour functions inside a stylesheet. Hover effects are fed from the token
+    file, so the alpha form has to be parsed here or the animation starts from
+    an invalid (black) colour.
+    """
+    if isinstance(value, QColor):
+        return QColor(value)
+    text = str(value or "").strip()
+    match = _RGBA.fullmatch(text)
+    if match is not None:
+        red, green, blue, alpha = (
+            max(0, min(255, int(match.group(index) or 255))) for index in (1, 2, 3, 4)
+        )
+        return QColor(red, green, blue, alpha)
+    return QColor(text)
 
 
 def reduce_motion() -> bool:
@@ -80,9 +106,9 @@ class ButtonFx(QObject):
     ) -> None:
         super().__init__(widget)
         self.widget = widget
-        self.base_color = QColor(base_color)
-        self.hover_color = QColor(hover_color)
-        self.pressed_color = QColor(pressed_color)
+        self.base_color = _qcolor(base_color)
+        self.hover_color = _qcolor(hover_color)
+        self.pressed_color = _qcolor(pressed_color)
         self._target = self.base_color
         self._animation = QVariantAnimation(self)
         self._animation.setDuration(HOVER_DURATION_MS)
@@ -176,7 +202,9 @@ def animate_height(widget: QWidget, expanded: bool, duration: int = COLLAPSE_DUR
         start = max(current, 0)
         target = 0
     if reduce_motion():
-        widget.setMaximumHeight(target if expanded else 16777215)
+        # Expanded must stay free to grow later: capping it to the *current*
+        # sizeHint would clip any content added after the section was opened.
+        widget.setMaximumHeight(16777215 if expanded else 0)
         if not expanded:
             widget.setVisible(False)
         return
