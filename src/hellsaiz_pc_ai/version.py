@@ -1,3 +1,3 @@
 """Version embedded into Windows builds; release workflow rewrites this file before packaging."""
 
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"

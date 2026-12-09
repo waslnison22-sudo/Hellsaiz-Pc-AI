@@ -1,0 +1,3 @@
+﻿Release candidate: v1.2.0
+New offline capabilities: calculate (strict AST arithmetic), convert_units (length/mass/volume/
+speed/data/time/temperature, ru+en aliases) and date_math (differences and shifts with month clamping).

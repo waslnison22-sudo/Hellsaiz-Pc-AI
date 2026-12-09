@@ -43,6 +43,7 @@ from hellsaiz_pc_ai.provider_profiles import (
 from hellsaiz_pc_ai.storage.reminders import ReminderStore
 from hellsaiz_pc_ai.storage.sqlite_store import ChatStore
 from hellsaiz_pc_ai.tools.clipboard import register_clipboard_tools
+from hellsaiz_pc_ai.tools.calc import register_calc_tools
 from hellsaiz_pc_ai.tools.reminders import register_reminder_tools
 from hellsaiz_pc_ai.tools.system import register_system_tools
 from hellsaiz_pc_ai.tools.public_info import register_public_info_tools
@@ -141,6 +142,7 @@ def build_runtime(settings: Settings):
     register_window_tools(registry)
     register_ui_automation_tools(registry)
     register_clipboard_tools(registry)
+    register_calc_tools(registry)
     register_vpn_tools(registry, settings.workflows_path.parent / "network.json")
     register_typing_tools(registry)
 
