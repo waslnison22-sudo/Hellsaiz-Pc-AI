@@ -1,0 +1,3 @@
+﻿Release candidate: v1.3.1
+Crash fix: ChatTranscript.load_messages used a stale _column_layout attribute, so loading any
+conversation (and the check-PC / screenshot chips that start a new one) raised and took the app down.
