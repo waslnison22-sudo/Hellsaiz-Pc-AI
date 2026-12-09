@@ -604,7 +604,7 @@ class ChatTranscript(QScrollArea):
     def load_messages(self, messages: list[dict[str, str]]) -> None:
         """Replace the transcript with a stored conversation."""
         for bubble in list(self._bubbles):
-            self._column_layout.removeWidget(bubble)
+            self._column.removeWidget(bubble)
             bubble.hide()
             bubble.deleteLater()
         self._bubbles.clear()
