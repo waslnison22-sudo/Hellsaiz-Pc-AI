@@ -155,6 +155,15 @@ class HudChatPage(QWidget):
 
         self.send_button = send_button
         self.send_button.setFixedSize(34, 34)
+        # The legacy send arrow is dark (it was drawn on an amber capsule). In
+        # the glass composer there is no capsule, so the arrow vanished: give the
+        # button the accent plate the home command bar uses.
+        self.send_button.setStyleSheet(
+            f"QPushButton#sendButton {{ background: {T.accent}; border: 0; border-radius: 9px; }}"
+            "QPushButton#sendButton:hover { background: #A9E1FF; }"
+            f"QPushButton#sendButton:pressed {{ background: {T.accent_line}; }}"
+            f"QPushButton#sendButton:disabled {{ background: {T.surface_high}; }}"
+        )
         composer_row.addWidget(self.send_button, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addWidget(composer)
         # The container is styled by QSS, so the focus ring is a painted overlay:
