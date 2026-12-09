@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Mapping, Protocol, runtime_checkable
+from typing import Any, Callable, Mapping, Protocol, runtime_checkable
 
 #: Frozen for the whole 1.x line of the app. Bumping it is a breaking change for
 #: every installed plugin, so tests pin it (see ``tests/test_plugin_contract.py``).
@@ -164,6 +164,7 @@ class PluginContext:
         "events",
         "settings",
         "shared",
+        "contributions",
     )
 
     def __init__(
@@ -181,6 +182,7 @@ class PluginContext:
         events: Any = None,
         settings: Mapping[str, Any] | None = None,
         shared: dict[str, Any] | None = None,
+        contributions: "ContributionsFacade | None" = None,
     ) -> None:
         self.slug = slug
         self.plugin_dir = plugin_dir
@@ -195,6 +197,8 @@ class PluginContext:
         self.settings = MappingProxyType(dict(settings or {}))
         #: Services published by other plugins (e.g. the effect scheduler).
         self.shared: dict[str, Any] = shared if shared is not None else {}
+        #: Palette entries this plugin may add to the host UI.
+        self.contributions = contributions
 
     # ------------------------------------------------------------------ caps
     def has(self, permission: Permission | str) -> bool:
@@ -209,6 +213,79 @@ class PluginContext:
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"<PluginContext {self.slug} permissions={sorted(p.value for p in self.permissions)}>"
+
+
+#: Cap on palette entries one plugin may add; keeps the palette usable.
+MAX_PALETTE_ACTIONS = 20
+
+
+@dataclass(frozen=True)
+class PaletteContribution:
+    """One command-palette entry a plugin contributes."""
+
+    title: str
+    subtitle: str = ""
+    action_id: str = ""
+    icon: str = ""
+    run: Callable[[], None] | None = None
+
+
+class ContributionsFacade:
+    """What a plugin may add to the host UI.
+
+    Kept narrow on purpose: palette entries only, validated, capped and renamed
+    with the plugin slug so two plugins cannot collide on an action id.
+    """
+
+    def __init__(self, slug: str, limit: int = MAX_PALETTE_ACTIONS) -> None:
+        self._slug = str(slug)
+        self._limit = max(1, int(limit))
+        self._actions: list[PaletteContribution] = []
+
+    @property
+    def slug(self) -> str:
+        return self._slug
+
+    def _normalise(self, contribution: PaletteContribution) -> PaletteContribution:
+        if not isinstance(contribution, PaletteContribution):
+            raise PluginError("contribution must be a PaletteContribution")
+        title = " ".join(str(contribution.title or "").split())
+        if not title:
+            raise PluginError("palette contribution needs a title")
+        if len(title) > 80:
+            raise PluginError("palette title is longer than 80 characters")
+        subtitle = " ".join(str(contribution.subtitle or "").split())[:160]
+        if contribution.run is not None and not callable(contribution.run):
+            raise PluginError("palette action 'run' must be callable")
+        action_id = str(contribution.action_id or title).strip()
+        action_id = "".join(ch if ch.isalnum() else "-" for ch in action_id.casefold())
+        action_id = "-".join(part for part in action_id.split("-") if part)[:48] or "action"
+        return PaletteContribution(
+            title=title,
+            subtitle=subtitle,
+            action_id=f"{self._slug}:{action_id}",
+            icon=str(contribution.icon or "")[:32],
+            run=contribution.run,
+        )
+
+    def add_palette_action(self, contribution: PaletteContribution) -> bool:
+        """Register one entry; False when the cap or a duplicate rejects it."""
+        normalised = self._normalise(contribution)
+        if any(item.action_id == normalised.action_id for item in self._actions):
+            return False
+        if len(self._actions) >= self._limit:
+            return False
+        self._actions.append(normalised)
+        return True
+
+    def palette_actions(self) -> tuple[PaletteContribution, ...]:
+        return tuple(self._actions)
+
+    def clear(self) -> None:
+        self._actions.clear()
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"<ContributionsFacade {self._slug} actions={len(self._actions)}>"
 
 
 class PluginBase:

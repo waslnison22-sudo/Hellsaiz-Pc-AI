@@ -4836,7 +4836,7 @@ def main() -> int:
     command_palette = CommandPalette(window)
 
     def palette_actions() -> list[PaletteAction]:
-        return [
+        actions = [
             PaletteAction(
                 "palette-home", "Главная", "Хаб: погода, музыка, команды", "домой старт",
                 lambda: show_page("Главная"),
@@ -4888,6 +4888,24 @@ def main() -> int:
                 lambda: switch_theme("ivory"),
             ),
         ]
+        # Peer plugins may add palette entries; the runtime caps and namespaces
+        # them, and a broken plugin must never break the palette itself.
+        try:
+            for contribution in plugin_runtime().contributions.palette_actions():
+                if contribution.run is None:
+                    continue
+                actions.append(
+                    PaletteAction(
+                        contribution.action_id,
+                        contribution.title,
+                        contribution.subtitle,
+                        f"{contribution.title} {contribution.subtitle} плагин".casefold(),
+                        contribution.run,
+                    )
+                )
+        except Exception:  # noqa: BLE001 - palette works without plugin entries
+            logging.debug("plugin palette contributions unavailable", exc_info=True)
+        return actions
 
     def open_command_palette() -> None:
         command_palette.set_actions(palette_actions())

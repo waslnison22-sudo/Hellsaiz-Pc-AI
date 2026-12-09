@@ -457,6 +457,13 @@ class PluginHost:
                 self.logger.warning("[plugin:%s] storage is not writable", record.slug)
         logger = logging.getLogger(f"plugin.{record.slug}")
         services = self.services
+        contributions = None
+        factory = services.get("contributions")
+        if callable(factory):
+            try:
+                contributions = factory(record.slug)
+            except Exception:  # noqa: BLE001 - a broken facade must not block loading
+                self.logger.exception("cannot build contributions facade for %s", record.slug)
         return PluginContext(
             slug=record.slug,
             plugin_dir=manifest.directory,
@@ -470,6 +477,7 @@ class PluginHost:
             events=services.get("events"),
             settings=(self._state.get(record.slug) or {}),
             shared=self.services,
+            contributions=contributions,
         )
 
     # ------------------------------------------------------------------ errors

@@ -60,6 +60,24 @@ class HudFxPlugin(PluginBase):
         )
         ctx.shared["scheduler"] = self.core
         ctx.shared["fx_service"] = self.service
+        # Demonstrate the peer-plugin surface: a palette entry the host appends
+        # to its own command list.
+        if ctx.contributions is not None:
+            from hellsaiz_pc_ai.plugins.api import PaletteContribution
+
+            try:
+                ctx.contributions.add_palette_action(
+                    PaletteContribution(
+                        "Проверить тост HUD FX",
+                        "Показать тестовый тост в углу",
+                        action_id="test-toast",
+                        run=lambda: fx_bridge.notify(
+                            "HUD FX: тост работает", level="ok", msec=3000
+                        ),
+                    )
+                )
+            except Exception:  # noqa: BLE001 - a palette entry is optional
+                ctx.logger.debug("cannot add the HUD FX palette entry", exc_info=True)
         ctx.logger.info("HUD FX ready: %s", self.settings_snapshot())
 
     def on_enable(self) -> None:

@@ -141,6 +141,32 @@ class _PagesFacade:
         return _unsubscribe
 
 
+class _ContributionsRegistry:
+    """Per-plugin facades behind one aggregator the host UI can read."""
+
+    def __init__(self) -> None:
+        self._facades: dict[str, Any] = {}
+
+    def facade_for(self, slug: str) -> Any:
+        from hellsaiz_pc_ai.plugins.api import ContributionsFacade
+
+        slug = str(slug)
+        if slug not in self._facades:
+            self._facades[slug] = ContributionsFacade(slug)
+        return self._facades[slug]
+
+    def palette_actions(self) -> list[Any]:
+        actions: list[Any] = []
+        for slug in sorted(self._facades):
+            actions.extend(self._facades[slug].palette_actions())
+        return actions
+
+    def clear(self) -> None:
+        for facade in self._facades.values():
+            facade.clear()
+        self._facades.clear()
+
+
 class PluginRuntime(QObject):
     """Process-wide plugin runtime (one per application instance)."""
 
@@ -153,6 +179,7 @@ class PluginRuntime(QObject):
         self.theme = _ThemeFacade()
         self.events = _EventsFacade()
         self.pages = _PagesFacade(self)
+        self.contributions = _ContributionsRegistry()
         self.host: PluginHost | None = None
         self.bootstrapped = False
         self.error = ""
@@ -185,6 +212,7 @@ class PluginRuntime(QObject):
                     "theme": self.theme,
                     "pages": self.pages,
                     "events": self.events,
+                    "contributions": self.contributions.facade_for,
                 },
                 app_version=APP_VERSION,
             )

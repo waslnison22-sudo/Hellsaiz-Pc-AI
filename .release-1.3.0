@@ -1,0 +1,3 @@
+﻿Release candidate: v1.3.0
+Plugin-visible capability registration: plugins add command-palette entries through a capped,
+sslug-namespaced ContributionsFacade exposed on PluginContext (HUD FX contributes its toast check).
