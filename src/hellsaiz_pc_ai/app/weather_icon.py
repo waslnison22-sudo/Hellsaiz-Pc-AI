@@ -16,6 +16,8 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
+from hellsaiz_pc_ai.app import fx_bridge
+
 ICON_DIR = Path(__file__).resolve().parent.parent / "assets" / "icons" / "weather"
 DEFAULT_SIZE = 56
 FRAME_MS = 33
@@ -121,7 +123,9 @@ class WeatherIconWidget(QWidget):
         return self.isVisibleTo(parent) if parent is not None else self.isVisible()
 
     def _sync_timer(self) -> None:
-        if not self._is_visible_now() or self._renderer is None:
+        # Decorative motion must obey the system "reduce motion" switch; the
+        # glyph stays visible, it just stops moving.
+        if self._renderer is None or not self._is_visible_now() or fx_bridge.reduce_motion():
             self._timer.stop()
             return
         if not self._timer.isActive():

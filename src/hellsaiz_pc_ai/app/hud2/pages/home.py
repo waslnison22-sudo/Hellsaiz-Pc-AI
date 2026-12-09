@@ -81,12 +81,9 @@ class HomePage(QWidget):
         hero_text.addWidget(self.subtitle)
         hero.addLayout(hero_text)
         hero.addStretch(1)
-        weekdays = (
-            "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье",
-        )
-        today = datetime.now()
-        self.meta = label(f"{weekdays[today.weekday()]}, {today.strftime('%d.%m.%Y')}", "caption")
+        self.meta = label("", "caption")
         self.meta.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self._update_meta()
         hero.addWidget(self.meta, 0, Qt.AlignmentFlag.AlignTop)
         root.addLayout(hero)
 
@@ -201,6 +198,11 @@ class HomePage(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
+        # The greeting and the date were computed once at startup: after an
+        # evening-long session the page still said "Доброе утро" and yesterday's
+        # date. Refresh both whenever the page comes back.
+        self._update_greeting()
+        self._update_meta()
         if self._media_playing:
             self._start_media_timer()
         if getattr(self, "_recents_loaded", False):
@@ -232,6 +234,15 @@ class HomePage(QWidget):
         super().hideEvent(event)
         self._media_timer.stop()
 
+    def _request_weather_refresh(self) -> None:
+        """Ask the shell to refresh the weather (the callback is set later)."""
+        callback = getattr(self, "weather_refresh", None)
+        if callable(callback):
+            try:
+                callback()
+            except Exception:  # noqa: BLE001 - refreshing is best effort
+                return
+
     def set_weather_loading(self, loading: bool) -> None:
         """Toggle the shimmer placeholder while the weather report is in flight."""
         loading = bool(loading)
@@ -258,6 +269,13 @@ class HomePage(QWidget):
     def _update_greeting(self) -> None:
         self.greeting.setText(f"{greeting_for(datetime.now().hour)}, Хеллсайз")
 
+    def _update_meta(self) -> None:
+        weekdays = (
+            "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье",
+        )
+        today = datetime.now()
+        self.meta.setText(f"{weekdays[today.weekday()]}, {today.strftime('%d.%m.%Y')}")
+
     def _title(self, text: str, icon_name: str) -> CardTitle:
         return CardTitle(text, icon_name)
 
@@ -266,6 +284,10 @@ class HomePage(QWidget):
         head = self._title("Погода", "weather")
         refresh = GhostButton("", "refresh")
         refresh.setFixedSize(28, 28)
+        refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh.setToolTip("Обновить погоду")
+        refresh.clicked.connect(self._request_weather_refresh)
+        self.weather_refresh_button = refresh
         head.add(refresh)
         card.body.addWidget(head)
         row = QHBoxLayout()
@@ -275,18 +297,29 @@ class HomePage(QWidget):
         self.weather_icon = WeatherIconWidget(size=58)
         self.weather_icon.setFixedSize(58, 58)
         row.addWidget(self.weather_icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        temp_box = QVBoxLayout()
-        temp_box.setSpacing(0)
+        # Temperature and condition share one line: stacking them cost ~28 px in
+        # a card whose height is set by the row above, and the details line then
+        # had no room and was clipped.
+        text_box = QVBoxLayout()
+        text_box.setSpacing(2)
+        temp_row = QHBoxLayout()
+        temp_row.setSpacing(8)
         self.weather_temp = label("—", "section")
         self.weather_temp.setStyleSheet("font-size: 30px; font-weight: 700;")
-        temp_box.addWidget(self.weather_temp)
+        self.weather_temp.setMinimumHeight(40)
+        temp_row.addWidget(self.weather_temp, 0, Qt.AlignmentFlag.AlignBottom)
         self.weather_condition = label("загружаю…", "caption")
-        temp_box.addWidget(self.weather_condition)
-        row.addLayout(temp_box)
-        row.addStretch(1)
-        card.body.addLayout(row)
+        temp_row.addWidget(self.weather_condition, 0, Qt.AlignmentFlag.AlignBottom)
+        temp_row.addStretch(1)
+        text_box.addLayout(temp_row)
+        # The details live in the text column: as a full-width row they started
+        # under the icon and ran across it whenever the card got short.
         self.weather_details = label("", "caption")
-        card.body.addWidget(self.weather_details)
+        self.weather_details.setWordWrap(True)
+        text_box.addWidget(self.weather_details)
+        text_box.addStretch(1)
+        row.addLayout(text_box, 1)
+        card.body.addLayout(row)
         # Shimmer placeholder while the first report is on its way: the layout
         # never jumps because the block already occupies its line.
         self.weather_skeleton = SkeletonBlock(height=10, radius=5)

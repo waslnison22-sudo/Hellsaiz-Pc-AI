@@ -1,4 +1,4 @@
-﻿"""Cosmetic polish: tabular digits, grain, metric easing, focus rings, reveals."""
+"""Cosmetic polish: tabular digits, grain, metric easing, focus rings, reveals."""
 
 from __future__ import annotations
 
@@ -137,6 +137,108 @@ def test_overlay_resizes_with_its_container():
 
     assert overlay.width() == container.width()
     assert overlay.height() == container.height()
+
+
+# --------------------------------------------------------------------------- weather card
+def test_weather_refresh_button_reaches_the_callback():
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+
+    page = HomePage()
+    calls: list[int] = []
+    page.weather_refresh = lambda: calls.append(1)
+
+    page.weather_refresh_button.click()
+
+    assert calls == [1]
+
+
+def test_weather_refresh_button_is_harmless_without_a_callback():
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+
+    page = HomePage()
+    page.weather_refresh_button.click()  # no callback set: must not raise
+
+
+def test_weather_details_sits_right_of_the_icon():
+    from PySide6.QtCore import QPoint
+
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+
+    page = HomePage()
+    page.resize(1366, 768)
+    page.show()
+    app().processEvents()
+    card = page.weather_icon.parentWidget()
+    icon = page.weather_icon.geometry()
+    details = page.weather_details.mapTo(card, QPoint(0, 0))
+
+    assert details.x() >= icon.right()
+    assert details.y() >= icon.top()
+
+
+def test_temperature_has_room_for_a_thirty_pixel_font():
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage
+
+    page = HomePage()
+
+    assert page.weather_temp.minimumHeight() >= 38
+    assert page.weather_details.wordWrap() is True
+
+
+# --------------------------------------------------------------------------- initial focus
+def test_command_bar_shows_the_ring_when_built_focused():
+    bar = hud_widgets.CommandBar("Спроси")
+    bar.show()
+    bar.input.setFocus()
+    app().processEvents()
+
+    bar.showEvent(QShowEvent())
+
+    assert bar._focus_level == pytest.approx(1.0)  # noqa: SLF001
+
+
+def test_focus_overlay_picks_up_existing_focus():
+    container = QWidget()
+    container.resize(320, 60)
+    field = QLineEdit(container)
+    overlay = hud_widgets.FocusRingOverlay(container, field)
+    container.show()
+    field.setFocus()
+    app().processEvents()
+
+    app().sendEvent(container, QShowEvent())
+
+    assert overlay.level() == pytest.approx(1.0)
+
+
+# --------------------------------------------------------------------------- refresh on show
+def test_home_greeting_and_date_refresh_when_the_page_returns():
+    from datetime import datetime
+
+    from hellsaiz_pc_ai.app.hud2.pages.home import HomePage, greeting_for
+
+    page = HomePage()
+    page.greeting.setText("Доброе утро, Хеллсайз")
+    page.meta.setText("Понедельник, 01.01.2020")
+
+    page.showEvent(QShowEvent())
+    today = datetime.now()
+
+    assert page.greeting.text() == f"{greeting_for(today.hour)}, Хеллсайз"
+    assert page.meta.text() != "Понедельник, 01.01.2020"
+
+
+def test_weather_glyph_stops_moving_under_reduce_motion(monkeypatch):
+    from hellsaiz_pc_ai.app import weather_icon
+
+    monkeypatch.setattr(weather_icon.fx_bridge, "reduce_motion", lambda: True)
+    widget = weather_icon.WeatherIconWidget(size=58)
+    widget.show()
+    app().processEvents()
+
+    widget._sync_timer()  # noqa: SLF001
+
+    assert widget._timer.isActive() is False  # noqa: SLF001
 
 
 # --------------------------------------------------------------------------- reveals

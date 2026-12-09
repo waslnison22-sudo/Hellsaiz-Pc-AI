@@ -483,6 +483,14 @@ class CommandBar(QFrame):
         self._focus_level = max(0.0, min(1.0, float(value)))
         self.update(self.rect())
 
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        # The field may already hold focus when the page is built (autofocus),
+        # and then no FocusIn event ever arrives.
+        if self.input.hasFocus() and self._focus_level <= 0.01:
+            self._focus_level = 1.0
+            self.update(self.rect())
+
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -833,6 +841,8 @@ class FocusRingOverlay(QWidget):
                 self.raise_()
             except RuntimeError:
                 return False
+            if event.type() == QEvent.Type.Show and self._level <= 0.01 and self._target.hasFocus():
+                self.set_level(1.0)
         return False
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
