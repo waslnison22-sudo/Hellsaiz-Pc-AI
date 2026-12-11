@@ -47,6 +47,15 @@ def test_builtin_hud_fx_manifest_is_valid():
     assert manifest.allows(Permission.DATA_WRITE)
 
 
+def test_builtin_local_conversation_manifest_is_valid():
+    manifest = load_manifest(PLUGINS_DIR / "local_conversation")
+
+    assert manifest.slug == "local-conversation"
+    assert manifest.api_version == PLUGIN_API_VERSION
+    assert manifest.entry == "plugin"
+    assert manifest.allows(Permission.DATA_WRITE)
+
+
 def test_plugin_core_imports_without_qt():
     code = (
         "import sys\n"

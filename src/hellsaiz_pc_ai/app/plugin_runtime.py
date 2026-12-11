@@ -253,6 +253,21 @@ class PluginRuntime(QObject):
         record = self.record(slug)
         return bool(record is not None and record.active)
 
+    def local_conversation_reply(self, text: str) -> str:
+        """Use the enabled offline conversation plugin, then the safe legacy bank."""
+        host = self.host
+        if host is not None:
+            try:
+                service = host.services.get("local_conversation")
+                callback = getattr(service, "reply", None)
+                if callable(callback):
+                    return str(callback(text))
+            except Exception:  # noqa: BLE001 - optional plugin must not break chat
+                logger.exception("local conversation plugin failed")
+        from hellsaiz_pc_ai.app import local_talk
+
+        return local_talk.reply(text)
+
     def set_enabled(self, slug: str, enabled: bool) -> bool:
         host = self.host
         if host is None:

@@ -1,0 +1,9 @@
+{
+  "slug": "local-conversation",
+  "name": "Локальное общение",
+  "version": "1.0.0",
+  "api_version": 1,
+  "entry": "plugin",
+  "permissions": ["data_write"],
+  "description": "Офлайн-диалог, локальная база до 1 000 000 пар и импорт собственного корпуса JSONL."
+}

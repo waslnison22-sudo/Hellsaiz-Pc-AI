@@ -738,9 +738,7 @@ def main() -> int:
                             logging.warning("AI provider failed: %s", exc)
                             answer = llm_failure_message(exc)
                     if answer is None:
-                        from hellsaiz_pc_ai.app import local_talk
-
-                        answer = local_talk.reply(prompt)
+                        answer = plugin_runtime().local_conversation_reply(prompt)
                 elif answer is None:
                     if self.workflow_trigger.workflow_id:
                         answer = (
@@ -939,9 +937,7 @@ def main() -> int:
                 return assistant.reply(question)
             except Exception as exc:  # noqa: BLE001
                 return f"ИИ недоступен: {exc}"
-        from hellsaiz_pc_ai.app import local_talk
-
-        return local_talk.reply(question)
+        return plugin_runtime().local_conversation_reply(question)
 
     def send_to_main_chat(text: str) -> None:
         show_chat_message("assistant", text)
