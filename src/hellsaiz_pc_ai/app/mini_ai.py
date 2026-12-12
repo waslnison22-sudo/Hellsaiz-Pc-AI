@@ -123,6 +123,10 @@ class MiniAiWindow(QWidget):
         title_box.addWidget(self.status)
         header.addLayout(title_box)
         header.addStretch(1)
+        self.to_chat_button = IconButton("chat", "Открыть ответ в основном чате", T.text_muted, 30, 15)
+        self.to_chat_button.setEnabled(False)
+        self.to_chat_button.clicked.connect(self.send_to_main)
+        header.addWidget(self.to_chat_button)
         self.clear_button = IconButton("trash", "Очистить", T.text_muted, 30, 15)
         self.clear_button.clicked.connect(self.clear_feed)
         header.addWidget(self.clear_button)
@@ -255,6 +259,10 @@ class MiniAiWindow(QWidget):
             row.addStretch(1)
         self.feed_layout.insertWidget(self.feed_layout.count() - 1, holder)
         self._bubbles.append(holder)
+        while len(self._bubbles) > 80:
+            oldest = self._bubbles.pop(0)
+            oldest.setParent(None)
+            oldest.deleteLater()
         self.welcome.setVisible(False)
         QTimer.singleShot(
             30,
@@ -270,6 +278,8 @@ class MiniAiWindow(QWidget):
         self._bubbles.clear()
         self._last_answer = ""
         self.welcome.setVisible(True)
+        self._clear_typing()
+        self._sync_chat_button()
 
     def _use_suggestion(self, text: str) -> None:
         self.input.setText(text)
@@ -283,29 +293,105 @@ class MiniAiWindow(QWidget):
         self.status.setText(text)
         self.status.setStyleSheet(f"color: {colour};")
 
+    def _ensure_typing(self) -> None:
+        if getattr(self, "_typing_row", None) is not None:
+            return
+        from PySide6.QtWidgets import QLabel
+
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(2, 0, 0, 0)
+        bubble = QLabel("думаю")
+        bubble.setObjectName("miniBubbleText")
+        self._typing_bubble = bubble
+        row.addWidget(bubble)
+        row.addStretch(1)
+        self.feed_layout.insertWidget(self.feed_layout.count() - 1, holder)
+        self._typing_row = holder
+        self._typing_phase = 0
+        self._typing_timer = QTimer(self)
+        self._typing_timer.setInterval(350)
+        self._typing_timer.timeout.connect(self._tick_typing)
+        self._typing_timer.start()
+
+    def _tick_typing(self) -> None:
+        self._typing_phase = (self._typing_phase + 1) % 4
+        dots = "·" * self._typing_phase
+        try:
+            self._typing_bubble.setText("думаю" + (f" {dots}" if dots else ""))
+        except RuntimeError:
+            pass
+
+    def _clear_typing(self) -> None:
+        timer = getattr(self, "_typing_timer", None)
+        if timer is not None:
+            timer.stop()
+            self._typing_timer = None
+        row = getattr(self, "_typing_row", None)
+        if row is not None:
+            row.setParent(None)
+            row.deleteLater()
+            self._typing_row = None
+
+    def _finish_ask(self) -> None:
+        self._clear_typing()
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.set_status("готов помочь")
+        self.input.setEnabled(True)
+        self.send_button.setEnabled(bool(self.input.text().strip()))
+        try:
+            self.input.setFocus()
+        except RuntimeError:
+            pass
+
     def ask(self) -> None:
         question = self.input.text().strip()
         if not question:
             return
+        if getattr(self, "_ask_thread", None) is not None:
+            return
         self.input.clear()
         self.append("user", question)
         self.set_status("думаю…", T.accent)
+        self.input.setEnabled(False)
         self.send_button.setEnabled(False)
         self.setCursor(Qt.CursorShape.BusyCursor)
         if self._on_ask is None:
             self.set_status("готов помочь")
             self.append("assistant", "Локальный ответ недоступен — открой основной чат.")
-            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self._finish_ask()
             return
-        try:
-            answer = self._on_ask(question)
-        except Exception as exc:  # noqa: BLE001 - never break the mini window
-            answer = f"Ошибка: {exc}"
-        self.setCursor(Qt.CursorShape.ArrowCursor)
-        self.set_status("готов помочь")
-        self._last_answer = answer or ""
-        self.append("assistant", self._last_answer or "…")
-        self.send_button.setEnabled(bool(self.input.text().strip()))
+
+        from hellsaiz_pc_ai.app.ui_workers import CallableWorker
+
+        self._ensure_typing()
+        ask = self._on_ask
+        worker = CallableWorker(lambda: ask(question), self, name="mini ask")
+
+        def _done(answer: object) -> None:
+            self._last_answer = str(answer or "").strip()
+            self.append("assistant", self._last_answer or "…")
+            self._sync_chat_button()
+
+        def _failed(message: str) -> None:
+            self.append("assistant", f"Ошибка: {message}")
+            self.set_status("ошибка", T.danger)
+            QTimer.singleShot(2500, lambda: self.set_status("готов помочь"))
+
+        worker.completed.connect(_done)
+        worker.failed.connect(_failed)
+        worker.finished.connect(self._release_ask_thread)
+        self._ask_thread = worker
+        worker.start()
+
+    def _release_ask_thread(self) -> None:
+        self._ask_thread = None
+        self._finish_ask()
+
+    def _sync_chat_button(self) -> None:
+        button = getattr(self, "to_chat_button", None)
+        if button is not None:
+            button.setEnabled(bool(self._last_answer))
 
     def send_to_main(self) -> None:
         text = self._last_answer or self.input.text().strip()

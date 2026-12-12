@@ -1898,10 +1898,10 @@ def main() -> int:
     reminder_status.setObjectName("hud-help")
     reminder_layout.addWidget(reminder_status)
 
-    def refresh_reminder_list() -> None:
+    def refresh_reminder_list(pending: list[object] | None = None) -> None:
         reminder_list.clear()
         try:
-            entries = reminder_store.list_pending()
+            entries = pending if pending is not None else reminder_store.list_pending()
         except (OSError, ValueError):
             logging.exception("Could not load reminders")
             reminder_status.setText("Не удалось загрузить напоминания.")
@@ -5057,8 +5057,20 @@ def main() -> int:
     phone_bridge = _PhoneBridge(window)
     _phone_state = {"server": None, "dialog": None}
 
-    def _phone_provider() -> dict[str, str]:
-        status: dict[str, str] = {"state": "на связи", "music": "—", "cpu": "—", "ram": "—"}
+    def _phone_provider() -> dict[str, object]:
+        status: dict[str, object] = {
+            "state": "на связи",
+            "music": "—",
+            "cpu": "—",
+            "ram": "—",
+            "track": "Плеер не запущен",
+            "artist": "",
+            "position": 0.0,
+            "duration": 0.0,
+            "volume": 0,
+            "messages": [],
+            "updated": datetime.now().strftime("%H:%M:%S"),
+        }
         try:
             import psutil
 
@@ -5067,16 +5079,51 @@ def main() -> int:
         except Exception:  # noqa: BLE001 - status is best effort
             pass
         try:
+            from hellsaiz_pc_ai.app.yandex_music import system_volume
+
+            volume = system_volume()
+            if volume is not None:
+                status["volume"] = int(volume)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             session = _hud_last_media.get("session")
             if session is not None and getattr(session, "has_track", False):
                 status["music"] = str(getattr(session, "status", "") or "—")
                 status["track"] = str(session.display_line())  # type: ignore[attr-defined]
-            else:
-                status["music"] = "не запущена"
-                status["track"] = "Плеер не запущен"
+                status["artist"] = str(session.clean_artist() or getattr(session, "app", "") or "")
+                status["position"] = float(getattr(session, "position_seconds", 0.0) or 0.0)
+                status["duration"] = float(getattr(session, "duration_seconds", 0.0) or 0.0)
+                status["state"] = "играет" if getattr(session, "is_playing", False) else "готов"
         except Exception:  # noqa: BLE001
             pass
+        try:
+            recent = store.recent_messages(6)
+            messages = []
+            for entry in recent:
+                role = str(entry.get("role") or "assistant")
+                if role not in {"user", "assistant"}:
+                    continue
+                text = " ".join(str(entry.get("content") or "").split())
+                if text:
+                    messages.append({"role": role, "text": text[:400]})
+            status["messages"] = messages
+        except Exception:  # noqa: BLE001 - history is best effort
+            pass
         return status
+
+    def _phone_volume(percent: int) -> None:
+        import threading
+
+        def run() -> None:
+            try:
+                from hellsaiz_pc_ai.app.yandex_music import set_system_volume
+
+                set_system_volume(int(percent))
+            except Exception:  # noqa: BLE001
+                logging.debug("phone volume command failed", exc_info=True)
+
+        threading.Thread(target=run, name="phone-volume", daemon=True).start()
 
     def _phone_media(action: str) -> None:
         import threading
@@ -5101,6 +5148,7 @@ def main() -> int:
             server = PhoneLinkServer(
                 on_command=lambda text: phone_bridge.command.emit(text),
                 on_media=_phone_media,
+                on_volume=_phone_volume,
                 status_provider=_phone_provider,
             )
             _phone_state["server"] = server
@@ -5892,29 +5940,52 @@ def main() -> int:
     companion_closer = _CompanionCloser(window)
     window.installEventFilter(companion_closer)
 
-    def poll_due_reminders() -> None:
+    _reminder_poll_state: dict[str, object] = {"worker": None}
+
+    def _reminder_snapshot() -> tuple[list[object], list[object]]:
+        return reminder_store.take_due(), reminder_store.list_pending()
+
+    def _apply_reminder_snapshot(result: object) -> None:
         try:
-            due_reminders = reminder_store.take_due()
-            for reminder in due_reminders:
-                show_chat_message("system", f"Напоминание #{reminder.id}: {reminder.message}")
-                if tray_icon.isVisible():
-                    tray_icon.showMessage(
-                        "Hellsaiz PC AI",
-                        reminder.message,
-                        QSystemTrayIcon.MessageIcon.Information,
-                        10000,
-                    )
-                else:
-                    QMessageBox.information(
-                        window,
-                        "Напоминание",
-                        reminder.message,
-                        QMessageBox.StandardButton.Ok,
-                    )
-            if due_reminders:
-                refresh_reminder_list()
-        except (OSError, ValueError):
-            logging.exception("Reminder polling failed")
+            due_reminders, pending = result  # type: ignore[misc]
+        except (TypeError, ValueError):
+            logging.exception("Reminder snapshot has an unexpected shape")
+            return
+        for reminder in due_reminders:
+            show_chat_message("system", f"Напоминание #{reminder.id}: {reminder.message}")
+            if tray_icon.isVisible():
+                tray_icon.showMessage(
+                    "Hellsaiz PC AI",
+                    reminder.message,
+                    QSystemTrayIcon.MessageIcon.Information,
+                    10000,
+                )
+            else:
+                QMessageBox.information(
+                    window,
+                    "Напоминание",
+                    reminder.message,
+                    QMessageBox.StandardButton.Ok,
+                )
+        if due_reminders:
+            refresh_reminder_list(pending)
+
+    def _reminder_poll_failed(message: str) -> None:
+        logging.warning("Reminder polling failed: %s", message)
+
+    def poll_due_reminders() -> None:
+        # SQLite stays off the GUI thread: a locked database used to stall the
+        # window for up to two seconds on every tick.
+        if _reminder_poll_state.get("worker") is not None:
+            return
+        from hellsaiz_pc_ai.app.ui_workers import CallableWorker
+
+        worker = CallableWorker(_reminder_snapshot, window, name="reminders poll")
+        worker.completed.connect(_apply_reminder_snapshot)
+        worker.failed.connect(_reminder_poll_failed)
+        worker.finished.connect(lambda: _reminder_poll_state.__setitem__("worker", None))
+        _reminder_poll_state["worker"] = worker
+        worker.start()
 
     reminder_timer = QTimer(window)
     reminder_timer.setInterval(3000)
