@@ -120,7 +120,6 @@ QPushButton {{
     border: 1px solid {hairline};
     border-radius: {r_sm};
     padding: 6px 12px;
-    min-height: 18px;
     font-size: {fs_caption};
     font-weight: 600;
 }}
@@ -482,10 +481,10 @@ QLabel#miniGreetingHint {{ color: {text_muted}; font-size: {fs_caption}; }}
 QPushButton#hudSuggestion {{
     background: {glass};
     border: 1px solid {hairline};
-    border-radius: {r_md};
+    border-radius: 21px;
     color: {text_soft};
     text-align: left;
-    padding: 0 14px;
+    padding: 0 16px;
     font-size: {fs_body};
     font-weight: 600;
 }}

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QRectF, Qt, QTimer
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QFrame,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
 from hellsaiz_pc_ai.app.hud2.tokens import TOKENS as T
 from hellsaiz_pc_ai.app.hud2.widgets import IconButton, label
 
@@ -159,10 +160,13 @@ class MiniAiWindow(QWidget):
         welcome_layout.addWidget(greeting_hint)
         welcome_layout.addSpacing(8)
         self.chips = []
-        for text, _command in SUGGESTIONS:
+        icon_names = ("spark", "weather", "folder")
+        for index, (text, _command) in enumerate(SUGGESTIONS):
             chip = QPushButton(text)
             chip.setObjectName("hudSuggestion")
-            chip.setFixedHeight(40)
+            chip.setFixedHeight(42)
+            chip.setIcon(hud_icons.icon(icon_names[index % len(icon_names)], T.text_soft, 16))
+            chip.setIconSize(QSize(16, 16))
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             chip.clicked.connect(
                 lambda _checked=False, value=text: self._use_suggestion(value)

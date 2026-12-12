@@ -4775,6 +4775,7 @@ def main() -> int:
         theme_menu.addAction("Midnight", lambda: switch_theme("midnight"))
         theme_menu.addAction("Graphite", lambda: switch_theme("graphite"))
         theme_menu.addAction("Ivory", lambda: switch_theme("ivory"))
+        menu.addAction("Связь с телефоном", open_phone_link)
         menu.addSeparator()
         menu.addAction("Палитра команд (Ctrl+K)", open_command_palette)
         menu.exec(brand_mark.mapToGlobal(brand_mark.rect().bottomLeft()))
@@ -4953,6 +4954,11 @@ def main() -> int:
                 mini_ai_window.toggle,
             ),
             PaletteAction(
+                "palette-phone", "Связь с телефоном",
+                "Локальная страница управления с телефона", "телефон связь wifi пульт",
+                open_phone_link,
+            ),
+            PaletteAction(
                 "palette-clear-chat", "Очистить чат", "Удалить историю текущего диалога",
                 "стереть очистить удалить", clear_button.click,
             ),
@@ -5021,6 +5027,92 @@ def main() -> int:
     QTimer.singleShot(0, _hide_duplicate_titles)
     QTimer.singleShot(2500, _hide_duplicate_titles)
     QTimer.singleShot(6000, _hide_duplicate_titles)
+
+    # ------------------------------------------------------------ phone ↔ PC link
+    class _PhoneBridge(QObject):
+        command = Signal(str)
+        media = Signal(str)
+
+    phone_bridge = _PhoneBridge(window)
+    _phone_state = {"server": None, "dialog": None}
+
+    def _phone_provider() -> dict[str, str]:
+        status: dict[str, str] = {"state": "на связи", "music": "—", "cpu": "—", "ram": "—"}
+        try:
+            import psutil
+
+            status["cpu"] = f"{psutil.cpu_percent(interval=0.05):.0f}%"
+            status["ram"] = f"{psutil.virtual_memory().percent:.0f}%"
+        except Exception:  # noqa: BLE001 - status is best effort
+            pass
+        try:
+            session = _hud_last_media.get("session")
+            if session is not None and getattr(session, "has_track", False):
+                status["music"] = str(getattr(session, "status", "") or "—")
+                status["track"] = str(session.display_line())  # type: ignore[attr-defined]
+            else:
+                status["music"] = "не запущена"
+                status["track"] = "Плеер не запущен"
+        except Exception:  # noqa: BLE001
+            pass
+        return status
+
+    def _phone_media(action: str) -> None:
+        import threading
+
+        def run() -> None:
+            try:
+                from hellsaiz_pc_ai.app.yandex_music import control_playback
+
+                control_playback(action)
+                if hud_media_thread is not None:
+                    hud_media_thread.nudge()
+            except Exception:  # noqa: BLE001
+                logging.debug("phone media command failed", exc_info=True)
+
+        threading.Thread(target=run, name="phone-media", daemon=True).start()
+
+    def _ensure_phone_server():
+        server = _phone_state["server"]
+        if server is None:
+            from hellsaiz_pc_ai.app.phone_link import PhoneLinkServer
+
+            server = PhoneLinkServer(
+                on_command=lambda text: phone_bridge.command.emit(text),
+                on_media=_phone_media,
+                status_provider=_phone_provider,
+            )
+            _phone_state["server"] = server
+        return server
+
+    def open_phone_link() -> None:
+        from hellsaiz_pc_ai.app.phone_link_dialog import PhoneLinkDialog
+
+        dialog = _phone_state["dialog"]
+        if dialog is None:
+            dialog = PhoneLinkDialog(
+                window,
+                server=_ensure_phone_server(),
+                on_open_settings=lambda: show_page("Настройки"),
+            )
+            _phone_state["dialog"] = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _run_phone_command(text: str) -> None:
+        try:
+            show_page("Чат")
+            input_box.setText(str(text))
+            send()
+        except NameError:
+            logging.debug("phone command received before the chat was ready")
+
+    phone_bridge.command.connect(_run_phone_command)
+    phone_bridge.media.connect(_phone_media)
+    app.aboutToQuit.connect(
+        lambda: _phone_state["server"].stop() if _phone_state["server"] is not None else None
+    )
 
     hud_shell.set_callbacks(profile=open_profile_menu, palette=open_command_palette)
 
@@ -5137,6 +5229,8 @@ def main() -> int:
     # SMTC polling must stay off the GUI thread: media_session() drives an
     # asyncio loop and deadlocks the Qt event loop when called from the UI
     # thread (the window becomes "Not Responding" and Windows kills it).
+    _hud_last_media: dict[str, object] = {"session": None}
+
     try:
         from hellsaiz_pc_ai.app.dashboard_page import MediaPollThread
 
@@ -5146,6 +5240,7 @@ def main() -> int:
         def hud_media_update(session) -> None:
             # All card logic lives on the page (app/hud2/pages/home.py:set_media):
             # status mapping, artwork cache, progress ticking, pause/play icon.
+            _hud_last_media["session"] = session
             try:
                 hud_home.set_media(session)
             except Exception:  # noqa: BLE001 - the card is decorative
@@ -5202,6 +5297,22 @@ def main() -> int:
 
         threading.Thread(target=worker, name="hud-media-command", daemon=True).start()
 
+    def hud_open_player() -> None:
+        import threading
+
+        def run() -> None:
+            try:
+                from hellsaiz_pc_ai.app.yandex_music import open_or_focus_player
+
+                open_or_focus_player()
+                if hud_media_thread is not None:
+                    hud_media_thread.nudge()
+            except Exception:  # noqa: BLE001
+                logging.debug("open player failed", exc_info=True)
+
+        threading.Thread(target=run, name="hud-open-player", daemon=True).start()
+
+    hud_home.open_player_requested.connect(hud_open_player)
     hud_home.back_button.clicked.connect(lambda: hud_media_command("back"))
     hud_home.play_button.clicked.connect(lambda: hud_media_command("toggle"))
     hud_home.next_button.clicked.connect(lambda: hud_media_command("next"))

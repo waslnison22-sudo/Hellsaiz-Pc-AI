@@ -89,6 +89,8 @@ def _display_status(session: object) -> str:
 class HomePage(QWidget):
     """The new home screen."""
 
+    open_player_requested = Signal()
+
     #: Emitted when the user clicks the progress line (fraction 0..1).
     media_seek_requested = Signal(float)
 
@@ -433,6 +435,11 @@ class HomePage(QWidget):
             button.setFixedSize(32, 32)
             controls.addWidget(button)
         controls.addStretch(1)
+        self.open_player = GhostButton("Открыть плеер", "music")
+        self.open_player.setObjectName("hudChip")
+        self.open_player.setFixedHeight(30)
+        self.open_player.clicked.connect(self.open_player_requested.emit)
+        controls.addWidget(self.open_player)
         card.body.addLayout(controls)
         self._set_play_icon(False)
         # Progress is content, not decoration: it advances between the 2.5 s SMTC
@@ -465,6 +472,10 @@ class HomePage(QWidget):
         self._apply_artwork(getattr(session, "artwork", b""))
         self._set_play_icon(self._media_playing)
         self.cover.set_playing(self._media_playing)
+        try:
+            self.open_player.setVisible(False)
+        except AttributeError:
+            pass
         self._render_media_time()
         if self._media_playing and self.isVisible():
             self._start_media_timer()
@@ -498,6 +509,10 @@ class HomePage(QWidget):
     def _apply_media_idle(self) -> None:
         self._media_playing = False
         self._media_position = 0.0
+        try:
+            self.open_player.setVisible(True)
+        except AttributeError:
+            pass
         self._media_duration = 0.0
         self._media_artwork_id = None
         self._media_timer.stop()
