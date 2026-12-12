@@ -1563,6 +1563,27 @@ def main() -> int:
                 if current_index >= 0:
                     model_candidates_combo.setCurrentIndex(current_index)
                 model_available = result.get("model_available")
+                if not model_available:
+                    # One click should be enough: prefer an instruct Gemma/Qwen
+                    # build, otherwise take the first model the server reports.
+                    preferred = next(
+                        (
+                            name
+                            for name in models
+                            if isinstance(name, str)
+                            and any(
+                                marker in name.casefold()
+                                for marker in ("gemma", "qwen", "llama", "instruct", "chat")
+                            )
+                        ),
+                        next((name for name in models if isinstance(name, str)), None),
+                    )
+                    if isinstance(preferred, str) and preferred:
+                        model_edit.setText(preferred)
+                        model_candidates_combo.setCurrentIndex(
+                            max(0, model_candidates_combo.findData(preferred))
+                        )
+                        model_available = True
                 model_label = "найдена" if model_available else "не найдена в списке"
                 profile_status.setText(
                     f"Соединение установлено · {len(models)} моделей · "

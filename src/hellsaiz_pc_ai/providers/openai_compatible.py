@@ -104,10 +104,13 @@ class OpenAICompatibleProvider:
             },
         }
 
-    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
-        payload: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0.3}
-        if tools:
-            payload.update(tools=tools, tool_choice="auto")
+    #: Reasoning models (Gemma 4, Qwen3 «thinking», DeepSeek-R1 distills) spend the
+    #: first tokens on an internal chain of thought and return it separately as
+    #: ``reasoning_content``. 1024 tokens is enough for a normal answer once
+    #: thinking is disabled, and the retry below doubles it for smaller servers.
+    DEFAULT_MAX_TOKENS = 1024
+
+    def _post_chat(self, payload: dict[str, Any]) -> dict[str, Any]:
         request = Request(
             f"{self.base_url}/chat/completions",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -116,7 +119,7 @@ class OpenAICompatibleProvider:
         )
         try:
             with urlopen(request, timeout=self.timeout_seconds) as response:
-                data = json.loads(response.read().decode("utf-8"))
+                return json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
             detail = exc.read(2048).decode("utf-8", errors="replace")
             raise ProviderError(f"Local model server HTTP {exc.code}: {detail}") from exc
@@ -124,10 +127,81 @@ class OpenAICompatibleProvider:
             raise ProviderError(f"Не удалось подключиться к локальной LLM ({self.base_url}): {exc}") from exc
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ProviderError("Локальный сервер вернул некорректный JSON/UTF-8.") from exc
+
+    @staticmethod
+    def _extract_message(data: dict[str, Any]) -> dict[str, Any]:
         try:
             message = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Ответ сервера не соответствует Chat Completions API.") from exc
         if not isinstance(message, dict):
             raise ProviderError("Локальная модель вернула некорректное сообщение.")
+        return message
+
+    def _payload(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        max_tokens: int,
+        disable_thinking: bool,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": 0.3,
+            "max_tokens": max_tokens,
+        }
+        if tools:
+            payload.update(tools=tools, tool_choice="auto")
+        if disable_thinking:
+            # llama.cpp / LM Studio accept chat_template_kwargs; servers that do
+            # not understand the key simply ignore it (Gemma 4 honours it).
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        return payload
+
+    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+        first = self._post_chat(
+            self._payload(
+                messages, tools, max_tokens=self.DEFAULT_MAX_TOKENS, disable_thinking=False
+            )
+        )
+        message = self._extract_message(first)
+        content = str(message.get("content") or "").strip()
+        reasoning = str(
+            message.get("reasoning_content") or message.get("reasoning") or ""
+        ).strip()
+        if content:
+            return {"message": message}
+
+        # Empty content + reasoning means the model is a "thinking" build that
+        # used the whole budget on the chain of thought. Ask again with thinking
+        # disabled and a larger budget; most local servers (LM Studio, llama.cpp)
+        # support the template flag.
+        try:
+            second = self._post_chat(
+                self._payload(
+                    messages, tools, max_tokens=self.DEFAULT_MAX_TOKENS * 2, disable_thinking=True
+                )
+            )
+            retried = self._extract_message(second)
+            retried_content = str(retried.get("content") or "").strip()
+            if retried_content:
+                return {"message": retried}
+            retried_reasoning = str(
+                retried.get("reasoning_content") or retried.get("reasoning") or ""
+            ).strip()
+            reasoning = retried_reasoning or reasoning
+        except ProviderError:
+            # The server rejected the template flag: keep the original answer and
+            # fall through to the reasoning fallback below.
+            pass
+
+        if reasoning:
+            # Never answer with an empty string: show the model's reasoning so the
+            # user sees that the model worked and what it was thinking about.
+            message = dict(message)
+            message["content"] = reasoning
+            message["content_from_reasoning"] = True
+            return {"message": message}
         return {"message": message}
