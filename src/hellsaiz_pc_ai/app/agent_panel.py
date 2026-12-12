@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -71,6 +71,24 @@ QPushButton#agentRun:hover {
     background: #F2D3B6;
 }
 """
+
+
+class _TaskRunThread(QThread):
+    """Executes a TaskRun (screen OCR + window enumeration) off the GUI thread."""
+
+    updated = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, run, parent=None) -> None:
+        super().__init__(parent)
+        self._run = run
+
+    def run(self) -> None:  # noqa: D102 - QThread entry point
+        try:
+            self._run.on_update = lambda current: self.updated.emit(current)
+            self._run.run()
+        except Exception as exc:  # noqa: BLE001 - surfaced to the panel
+            self.failed.emit(str(exc))
 
 
 class AgentPanel(QDialog):
@@ -178,8 +196,19 @@ class AgentPanel(QDialog):
         run.on_update = self._on_update
         self._run = run
         self._on_update(run)
-        run.run()
-        self.status.setText("Ошибка в задаче" if run.failed else "Готово")
+        self.status.setText("Выполняю…")
+        self._thread = _TaskRunThread(run, self)
+        self._thread.updated.connect(self._on_update)
+        self._thread.failed.connect(self._on_task_failed)
+        self._thread.finished.connect(self._on_task_finished)
+        self._thread.start()
+
+    def _on_task_failed(self, message: str) -> None:
+        self.status.setText(f"Ошибка: {message}")
+
+    def _on_task_finished(self) -> None:
+        if self._run is not None and not self._run.failed:
+            self.status.setText("Готово")
 
     def send_to_chat(self) -> None:
         if self._run is not None and self._on_send_to_chat is not None:

@@ -8,6 +8,8 @@ keep working.
 
 from __future__ import annotations
 
+import logging
+
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -24,13 +26,29 @@ class ChatStore:
 
     def __init__(self, database_path: Path) -> None:
         self.database_path = database_path
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            self._migrate(connection)
+        self.available = True
+        self._degraded_reason = ""
+        try:
+            self.database_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._connect() as connection:
+                self._migrate(connection)
+        except (OSError, sqlite3.Error) as exc:
+            # Full disk / permission problems must not kill the whole app.
+            self.available = False
+            self._degraded_reason = str(exc) or exc.__class__.__name__
+            logging.error(
+                "Chat history is unavailable (%s); the session continues without saving.",
+                self._degraded_reason,
+                exc_info=True,
+            )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path)
-        db.execute("PRAGMA journal_mode=WAL")
+        try:
+            db = sqlite3.connect(self.database_path)
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA busy_timeout=5000")
+        except sqlite3.Error as exc:
+            raise OSError(f"История чата недоступна: {exc}") from exc
         return db
 
     # ------------------------------------------------------------------ schema
@@ -151,6 +169,8 @@ class ChatStore:
             return True
 
     def list_conversations(self, limit: int = 50) -> list[dict[str, object]]:
+        if not self.available:
+            return []
         limit = max(1, min(int(limit), 200))
         with self._connect() as db:
             rows = db.execute(
@@ -176,6 +196,9 @@ class ChatStore:
 
     # ------------------------------------------------------------------ messages
     def add_message(self, role: str, content: str, conversation_id: int | None = None) -> None:
+        if not self.available:
+            logging.warning("Chat message not persisted: %s", self._degraded_reason)
+            return
         if role not in {"user", "assistant"}:
             raise ValueError("Unsupported role")
         stamp = _now().isoformat()
@@ -196,6 +219,8 @@ class ChatStore:
             )
 
     def recent_messages(self, limit: int = 30, conversation_id: int | None = None) -> list[dict[str, str]]:
+        if not self.available:
+            return []
         limit = max(1, min(int(limit), 200))
         with self._connect() as db:
             target = int(conversation_id) if conversation_id is not None else self._active_id(db)
@@ -206,6 +231,8 @@ class ChatStore:
         return [{"role": role, "content": content} for role, content in reversed(rows)]
 
     def clear(self, conversation_id: int | None = None) -> None:
+        if not self.available:
+            return
         with self._connect() as db:
             target = int(conversation_id) if conversation_id is not None else self._active_id(db)
             db.execute("DELETE FROM messages WHERE conversation_id = ?", (target,))

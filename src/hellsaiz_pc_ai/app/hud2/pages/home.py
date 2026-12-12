@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Callable
 
-from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from hellsaiz_pc_ai.app.hud2 import icons as hud_icons
@@ -28,6 +28,41 @@ from hellsaiz_pc_ai.app.hud2.widgets import (
 from hellsaiz_pc_ai.app.skeleton import SkeletonBlock
 
 GREETINGS = ((5, "Доброй ночи"), (11, "Доброе утро"), (17, "Добрый день"), (23, "Добрый вечер"))
+
+
+class MetricsPollThread(QThread):
+    """Samples CPU/RAM/GPU/disk off the GUI thread.
+
+    ``extended_snapshot()`` may call ``nvidia-smi`` with a 3 s timeout; running it
+    from a QTimer on the GUI thread freezes the window on NVIDIA machines.
+    """
+
+    snapshot_ready = Signal(object)
+    INTERVAL_MS = 3000
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._stopped = False
+
+    def stop(self) -> None:
+        self._stopped = True
+
+    def run(self) -> None:  # noqa: D102 - QThread entry point
+        while not self._stopped:
+            try:
+                from hellsaiz_pc_ai.app.system_metrics import extended_snapshot
+
+                snapshot = extended_snapshot()
+            except Exception:  # noqa: BLE001 - metrics are decorative
+                snapshot = None
+            if self._stopped:
+                break
+            if snapshot is not None:
+                self.snapshot_ready.emit(snapshot)
+            for _ in range(self.INTERVAL_MS // 100):
+                if self._stopped:
+                    break
+                self.msleep(100)
 
 
 def greeting_for(hour: int) -> str:
@@ -166,11 +201,19 @@ class HomePage(QWidget):
         root.addStretch(1)
 
         self._update_greeting()
-        self._timer = QTimer(self)
-        self._timer.setInterval(3000)
-        self._timer.timeout.connect(self._refresh_system)
-        self._timer.start()
-        self._refresh_system()
+        # system metrics live in a worker thread: nvidia-smi must never block paint
+        self._metrics_thread = MetricsPollThread(self)
+        self._metrics_thread.snapshot_ready.connect(self._apply_system_snapshot)
+        self._metrics_thread.start()
+        try:
+            from PySide6.QtWidgets import QApplication
+
+            app = QApplication.instance()
+            if app is not None:
+                app.aboutToQuit.connect(self._stop_metrics_thread)
+        except Exception:  # noqa: BLE001 - shutdown hook is best effort
+            pass
+        self._refresh_system_placeholder()
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
         from PySide6.QtGui import QColor, QPainter, QRadialGradient
@@ -196,6 +239,10 @@ class HomePage(QWidget):
         self._on_send = on_send
         self._on_open_page = on_open_page
         self.command.submitted.connect(self._emit_command)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        self._stop_metrics_thread()
+        super().closeEvent(event)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
@@ -600,25 +647,32 @@ class HomePage(QWidget):
         card.body.addStretch(1)
         return card
 
-    def _refresh_system(self) -> None:
+    def _stop_metrics_thread(self) -> None:
         try:
-            from hellsaiz_pc_ai.app.system_metrics import extended_snapshot
+            self._metrics_thread.stop()
+            self._metrics_thread.wait(2500)
+        except RuntimeError:
+            pass
 
-            metrics = extended_snapshot()
-        except Exception:  # noqa: BLE001 - metrics are decorative
-            return
+    def _refresh_system_placeholder(self) -> None:
+        for bar in self.metric_bars.values():
+            bar.set_value(None)
+        self.system_note.setText("Собираю показатели…")
+
+    def _apply_system_snapshot(self, metrics: object) -> None:
         values = {
-            "CPU": metrics.cpu,
-            "RAM": metrics.ram,
-            "GPU": metrics.gpu,
-            "Диск": metrics.disk_percent,
+            "CPU": getattr(metrics, "cpu", None),
+            "RAM": getattr(metrics, "ram", None),
+            "GPU": getattr(metrics, "gpu", None),
+            "Диск": getattr(metrics, "disk_percent", None),
         }
         for name, value in values.items():
             bar = self.metric_bars.get(name)
             if bar is not None:
                 bar.set_value(value)
+        temperature = getattr(metrics, "temperature", None)
         self.system_note.setText(
             "Температура: недоступна"
-            if metrics.temperature is None
-            else f"Температура: {metrics.temperature:.0f}°C"
+            if temperature is None
+            else f"Температура: {temperature:.0f}°C"
         )

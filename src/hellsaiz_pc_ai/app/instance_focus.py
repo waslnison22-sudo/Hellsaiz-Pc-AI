@@ -53,6 +53,17 @@ class RaiseServer:
         self._on_raise = on_raise
         self._server = None
 
+    def close(self) -> None:
+        """Stop listening and release the named socket."""
+        server = self._server
+        self._server = None
+        if server is None:
+            return
+        try:
+            server.close()
+        except Exception:  # noqa: BLE001 - closing is best effort
+            logging.debug("Raise server close failed", exc_info=True)
+
     def start(self) -> bool:
         server_cls, _socket = _qt_network()
         if server_cls is None:

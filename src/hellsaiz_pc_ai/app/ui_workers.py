@@ -9,6 +9,7 @@ callbacks/widgets; no class silently captures surrounding function state.
 from __future__ import annotations
 
 import logging
+
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,27 @@ class HotkeyDispatcher(QObject):
     @Slot(str, str)
     def dispatch(self, workflow_id: str, combo: str) -> None:
         self.callback(workflow_id, combo)
+
+
+class CallableWorker(QThread):
+    """Runs a plain callable off the GUI thread and reports the result by signal."""
+
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, function, parent=None, name: str = "task") -> None:
+        super().__init__(parent)
+        self._function = function
+        self._name = name
+
+    def run(self) -> None:  # noqa: D102 - QThread entry point
+        try:
+            result = self._function()
+        except Exception as exc:  # noqa: BLE001 - surfaced through the failed signal
+            logging.exception("%s failed in a worker", self._name)
+            self.failed.emit(str(exc))
+            return
+        self.completed.emit(result)
 
 
 class VoskModelDownloadWorker(QThread):

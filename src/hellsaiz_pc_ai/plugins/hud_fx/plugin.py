@@ -204,6 +204,7 @@ class HudFxPlugin(PluginBase):
             ctx.storage.write_text(
                 SETTINGS_FILE,
                 json.dumps({PROFILE_SETTING: value}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
             )
         except Exception:  # noqa: BLE001 - a read-only plugin dir must not break the UI
             ctx.logger.warning("cannot persist the HUD FX profile", exc_info=True)

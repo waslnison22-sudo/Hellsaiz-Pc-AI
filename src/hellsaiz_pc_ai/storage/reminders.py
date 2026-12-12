@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -23,30 +24,54 @@ class ReminderStore:
 
     def __init__(self, database_path: Path) -> None:
         self.database_path = database_path
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
-            db.execute(
-                """
-                CREATE TABLE IF NOT EXISTS reminders (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    message TEXT NOT NULL,
-                    due_at TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'pending'
-                        CHECK(status IN ('pending', 'notified', 'dismissed'))
+        self.available = True
+        self._degraded_reason = ""
+        try:
+            self.database_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._connect() as db:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS reminders (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        message TEXT NOT NULL,
+                        due_at TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'pending'
+                            CHECK(status IN ('pending', 'notified', 'dismissed'))
+                    )
+                    """
                 )
-                """
-            )
-            db.execute(
-                "CREATE INDEX IF NOT EXISTS idx_reminders_due "
-                "ON reminders(status, due_at)"
+                db.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_reminders_due "
+                    "ON reminders(status, due_at)"
+                )
+        except (OSError, sqlite3.Error) as exc:
+            # A full or read-only disk must not stop the assistant from starting.
+            self.available = False
+            self._degraded_reason = str(exc) or exc.__class__.__name__
+            logging.error(
+                "Reminder storage is unavailable (%s); reminders are disabled for this session.",
+                self._degraded_reason,
+                exc_info=True,
             )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA busy_timeout=5000")
+        # Short timeout: this connection is opened from the GUI poll timer, a
+        # 10 s lock wait would freeze the window.
+        try:
+            db = sqlite3.connect(self.database_path, timeout=2)
+            db.execute("PRAGMA busy_timeout=2000")
+        except sqlite3.Error as exc:
+            raise OSError(f"Напоминания недоступны: {exc}") from exc
         return db
+
+    def _ensure_available(self) -> None:
+        if not self.available:
+            raise OSError(
+                "Напоминания недоступны: "
+                + (self._degraded_reason or "ошибка доступа к базе данных")
+            )
 
     @staticmethod
     def _utc(value: datetime | None = None) -> datetime:
@@ -77,6 +102,7 @@ class ReminderStore:
                 f"Reminder delay must be {MIN_DELAY_SECONDS} seconds..30 days."
             )
 
+        self._ensure_available()
         created_at = self._utc(now)
         due_at = created_at + timedelta(seconds=delay_seconds)
         with self._connect() as db:
@@ -91,6 +117,8 @@ class ReminderStore:
         return Reminder(reminder_id, message, due_at)
 
     def list_pending(self) -> list[Reminder]:
+        if not self.available:
+            return []
         with self._connect() as db:
             rows = db.execute(
                 """
@@ -107,6 +135,8 @@ class ReminderStore:
         ]
 
     def take_due(self, now: datetime | None = None) -> list[Reminder]:
+        if not self.available:
+            return []
         current = self._utc(now).isoformat()
         with self._connect() as db:
             rows = db.execute(
@@ -132,6 +162,8 @@ class ReminderStore:
     def dismiss(self, reminder_id: int) -> bool:
         if isinstance(reminder_id, bool) or not isinstance(reminder_id, int) or reminder_id < 1:
             raise ValueError("Reminder id must be a positive integer.")
+        if not self.available:
+            return False
         with self._connect() as db:
             cursor = db.execute(
                 "UPDATE reminders SET status = 'dismissed' "

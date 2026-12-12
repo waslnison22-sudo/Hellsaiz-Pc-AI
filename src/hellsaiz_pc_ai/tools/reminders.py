@@ -28,7 +28,10 @@ def register_reminder_tools(registry: ToolRegistry, store: ReminderStore) -> Non
         )
 
     def list_all(_: dict[str, object]) -> ToolResult:
-        reminders = store.list_pending()
+        try:
+            reminders = store.list_pending()
+        except (OSError, ValueError) as exc:
+            return ToolResult(False, str(exc))
         if not reminders:
             return ToolResult(True, "Активных напоминаний нет.", {"count": 0})
         lines = []

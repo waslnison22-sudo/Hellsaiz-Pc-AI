@@ -86,14 +86,38 @@ class WorkflowLibrary:
         return self._normalize_layout(data)
 
     def list(self) -> list[tuple[str, WorkflowGraph]]:
+        """Return workflows, re-parsing only files whose mtime/size changed.
+
+        The scheduler polls this method on a timer; parsing every JSON file on
+        every tick caused growing GUI hiccups with many scenarios.
+        """
         entries: list[tuple[str, WorkflowGraph]] = []
+        cache = getattr(self, "_list_cache", None)
+        if cache is None:
+            cache = {}
+            self._list_cache = cache
+        seen: set[str] = set()
         for path in sorted(self.directory.glob("*.json")):
+            seen.add(path.name)
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            signature = (stat.st_mtime_ns, stat.st_size)
+            cached = cache.get(path.name)
+            if cached is not None and cached[0] == signature:
+                entries.append((path.stem, cached[1]))
+                continue
             try:
                 graph = WorkflowGraph.from_dict(json.loads(path.read_text(encoding="utf-8")))
             except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
                 logging.warning("Skipping invalid workflow %s: %s", path.name, exc)
+                cache.pop(path.name, None)
                 continue
+            cache[path.name] = (signature, graph)
             entries.append((path.stem, graph))
+        for stale in set(cache) - seen:
+            cache.pop(stale, None)
         return entries
 
     def delete(self, workflow_id: str) -> None:

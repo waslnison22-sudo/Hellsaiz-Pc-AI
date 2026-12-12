@@ -569,7 +569,12 @@ def main() -> int:
     install_root = installed_app_root()
     current_app_version = installed_version(install_root, APP_VERSION)
     if install_root is not None:
-        ensure_desktop_shortcut(install_root / "HellsaizLauncher.exe")
+        # PowerShell can take seconds on AV-protected machines: never delay the
+        # first paint because of a shortcut.
+        QTimer.singleShot(
+            2500,
+            lambda: ensure_desktop_shortcut(install_root / "HellsaizLauncher.exe"),
+        )
 
     window = QMainWindow()
     window.setWindowTitle(settings.app_name)
@@ -1066,13 +1071,39 @@ def main() -> int:
     except Exception:  # noqa: BLE001 - history must never block startup
         logging.exception("Could not restore the chat history")
 
-    def read_screen_into_chat() -> None:
-        """Capture the screen, OCR it and drop the summary into the chat."""
-        from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
+    _ocr_workers: list[object] = []
 
-        result = read_screen()
-        show_chat_message("assistant", format_answer(result))
-        page_stack.setCurrentIndex(2)
+    def read_screen_into_chat() -> None:
+        """Capture the screen and OCR it in a worker; never block the GUI thread."""
+        from hellsaiz_pc_ai.app.screen_reader import format_answer, read_screen
+        from hellsaiz_pc_ai.app.ui_workers import CallableWorker
+
+        def _read_and_format() -> str:
+            return format_answer(read_screen())
+
+        worker = CallableWorker(_read_and_format, window, name="screen OCR")
+
+        def _done(text: object) -> None:
+            show_chat_message("assistant", str(text))
+            try:
+                show_page("Чат")
+            except NameError:
+                pass
+
+        def _failed(message: str) -> None:
+            show_chat_message("error", f"Не удалось прочитать экран: {message}")
+            try:
+                show_page("Чат")
+            except NameError:
+                pass
+
+        worker.completed.connect(_done)
+        worker.failed.connect(_failed)
+        worker.finished.connect(
+            lambda: _ocr_workers.remove(worker) if worker in _ocr_workers else None
+        )
+        _ocr_workers.append(worker)
+        worker.start()
 
     def show_chat_message(role: str, message: str) -> None:
         now = datetime.now()
@@ -1611,15 +1642,27 @@ def main() -> int:
         if not voice_name:
             profile_status.setText("Сначала найди установленные голоса Windows.")
             return
-        try:
-            from hellsaiz_pc_ai.speech.sapi5 import Sapi5Synthesizer
+        from hellsaiz_pc_ai.app.ui_workers import CallableWorker
+        from hellsaiz_pc_ai.speech.sapi5 import Sapi5Synthesizer
 
+        test_voice_button.setEnabled(False)
+        profile_status.setText("Проверяю голос…")
+
+        def _speak() -> None:
             Sapi5Synthesizer(
                 voice_name, settings.speech.tts_rate, settings.speech.tts_volume
             ).speak("Hellsaiz PC AI. Проверка локального голоса.")
-            profile_status.setText(f"Голос доступен: {voice_name}.")
-        except Exception as exc:
-            profile_status.setText(f"Не удалось воспроизвести голос: {exc}")
+
+        worker = CallableWorker(_speak, window, name="SAPI voice test")
+        worker.completed.connect(
+            lambda _result: profile_status.setText(f"Голос доступен: {voice_name}.")
+        )
+        worker.failed.connect(
+            lambda message: profile_status.setText(f"Не удалось воспроизвести голос: {message}")
+        )
+        worker.finished.connect(lambda: test_voice_button.setEnabled(True))
+        _BACKGROUND_VOICE_WORKERS["tests"].append(worker)
+        worker.start()
 
     refresh_voices_button.clicked.connect(refresh_voices)
     test_voice_button.clicked.connect(test_voice)
@@ -2188,20 +2231,31 @@ def main() -> int:
             engine=str(tts_engine_combo.currentData() or "sapi5"),
             voice=str(tts_voice_combo.currentData() or ""),
         )
+        from hellsaiz_pc_ai.app.ui_workers import CallableWorker
+
         tts_status.setText("Озвучиваю…")
         test_voice_button.setEnabled(False)
         stop_preview_button.setEnabled(True)
-        try:
-            used = tts_engines.preview(
-                "Привет. Это проверка голоса Hellsaiz.", prefs,
-                settings.workflows_path.parent / "voices",
+
+        def _preview() -> str:
+            return str(
+                tts_engines.preview(
+                    "Привет. Это проверка голоса Hellsaiz.", prefs,
+                    settings.workflows_path.parent / "voices",
+                )
             )
-            tts_status.setText(f"Готово: {used}")
-        except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
-            tts_status.setText(f"Голос не сработал: {exc}")
-        finally:
+
+        worker = CallableWorker(_preview, window, name="TTS preview")
+
+        def _finish() -> None:
             test_voice_button.setEnabled(True)
             stop_preview_button.setEnabled(False)
+
+        worker.completed.connect(lambda used: tts_status.setText(f"Готово: {used}"))
+        worker.failed.connect(lambda message: tts_status.setText(f"Голос не сработал: {message}"))
+        worker.finished.connect(_finish)
+        _BACKGROUND_VOICE_WORKERS["tests"].append(worker)
+        worker.start()
 
     tts_engine_combo.currentIndexChanged.connect(
         lambda _index: refresh_tts_voices(str(tts_engine_combo.currentData() or "sapi5"))
@@ -3614,8 +3668,14 @@ def main() -> int:
             return
         worker.stop_listener()
         if worker.isRunning():
-            worker.wait(3000)
-        if not worker.isRunning():
+            # Never block the GUI thread while the microphone read finishes.
+            worker.finished.connect(_clear_finished_wake_listener)
+        else:
+            wake_listener_state["worker"] = None
+
+    def _clear_finished_wake_listener() -> None:
+        worker = wake_listener_state["worker"]
+        if worker is not None and not worker.isRunning():
             wake_listener_state["worker"] = None
 
     def start_wake_listener() -> None:
@@ -4783,6 +4843,33 @@ def main() -> int:
     page_widgets = [page_stack.widget(index) for index in range(page_stack.count())]
     for page_title, page_widget in zip(page_titles, page_widgets, strict=False):
         if page_title == "Главная":
+            # The legacy dashboard is replaced by the HUD 3 home. Retire it:
+            # otherwise its timers keep polling nvidia-smi/EnumWindows in the
+            # background and freeze the GUI every few seconds.
+            legacy_page = page_widget
+
+            def _retire_legacy(widget) -> None:
+                if widget is None:
+                    return
+                shutdown = getattr(widget, "shutdown", None)
+                if callable(shutdown):
+                    try:
+                        shutdown()
+                    except Exception:  # noqa: BLE001 - retirement is best effort
+                        logging.debug("legacy dashboard shutdown failed", exc_info=True)
+                for timer in widget.findChildren(QTimer):
+                    timer.stop()
+                for thread in widget.findChildren(QThread):
+                    try:
+                        if thread.isRunning():
+                            thread.quit()
+                            thread.wait(1500)
+                    except RuntimeError:
+                        pass
+                widget.setParent(None)
+                widget.deleteLater()
+
+            QTimer.singleShot(0, lambda legacy=legacy_page: _retire_legacy(legacy))
             page_widget = hud_home
         elif page_title == "Чат":
             page_widget = hud_chat
@@ -5067,10 +5154,17 @@ def main() -> int:
         hud_media_thread.session_ready.connect(hud_media_update)
         hud_media_thread.start()
 
+        _detached_media_threads: list[object] = []
+
         def stop_hud_media_thread() -> None:
             try:
                 hud_media_thread.stop()
-                hud_media_thread.wait(2000)
+                if not hud_media_thread.wait(3000):
+                    # Destroying a running QThread aborts the process (0xC0000409);
+                    # detach it and let the OS reap it on exit instead.
+                    logging.error("Media poll thread did not stop; detaching it")
+                    hud_media_thread.setParent(None)
+                    _detached_media_threads.append(hud_media_thread)
             except RuntimeError:
                 pass
 
@@ -5473,9 +5567,29 @@ def main() -> int:
                 )
             )
 
-        hotkey_bindings.setdefault("ctrl+shift+space", mini_ai_window.toggle)
-        hotkey_bindings.setdefault("ctrl+k", open_command_palette)
-        hotkey_bindings.setdefault("ctrl+shift+s", read_screen_into_chat)
+        # pynput calls bindings from its listener thread: touching widgets there
+        # causes random access violations, so UI actions hop through a signal.
+        class _UiHotkeyBridge(QObject):
+            triggered = Signal(str)
+
+        ui_hotkeys = _UiHotkeyBridge(window)
+
+        def _on_ui_hotkey(action: str) -> None:
+            if action == "mini":
+                mini_ai_window.toggle()
+            elif action == "palette":
+                open_command_palette()
+            elif action == "screen":
+                read_screen_into_chat()
+
+        ui_hotkeys.triggered.connect(_on_ui_hotkey)
+        hotkey_bindings.setdefault(
+            "ctrl+shift+space", lambda: ui_hotkeys.triggered.emit("mini")
+        )
+        hotkey_bindings.setdefault("ctrl+k", lambda: ui_hotkeys.triggered.emit("palette"))
+        hotkey_bindings.setdefault(
+            "ctrl+shift+s", lambda: ui_hotkeys.triggered.emit("screen")
+        )
         hotkey_service = GlobalHotkeyService(hotkey_bindings)
         try:
             hotkey_service.start()
@@ -5530,7 +5644,11 @@ def main() -> int:
                             "Waiting for background task %s to finish before exit",
                             type(worker).__name__,
                         )
-                        worker.wait()
+                        if not worker.wait(4000):
+                            logging.warning(
+                                "Background task %s did not stop in 4 s; leaving it to the OS",
+                                type(worker).__name__,
+                            )
                 except Exception:
                     logging.exception(
                         "Could not finish background task %s during shutdown",
@@ -5539,7 +5657,7 @@ def main() -> int:
         telegram_worker = telegram_worker_state.get("worker")
         if telegram_worker is not None and telegram_worker.is_alive():
             telegram_worker.stop()
-            telegram_worker.join(timeout=33)
+            telegram_worker.join(timeout=3)
             if telegram_worker.is_alive():
                 logging.error("Telegram worker did not stop before desktop shutdown timeout.")
         try:
@@ -5582,7 +5700,7 @@ def main() -> int:
             logging.exception("Workflow schedule polling failed")
 
     workflow_timer = QTimer(window)
-    workflow_timer.setInterval(1000)
+    workflow_timer.setInterval(4000)
     workflow_timer.timeout.connect(poll_workflow_automations)
 
     tray_icon = QSystemTrayIcon(
@@ -5609,6 +5727,17 @@ def main() -> int:
         except (AttributeError, RuntimeError):
             pass
 
+    def _release_shell_resources() -> None:
+        try:
+            tray_icon.hide()
+        except Exception:  # noqa: BLE001 - tray may not exist
+            pass
+        try:
+            raise_server.close()
+        except Exception:  # noqa: BLE001 - server may be stopped already
+            pass
+
+    app.aboutToQuit.connect(_release_shell_resources)
     app.aboutToQuit.connect(stop_background_workers)
     app.aboutToQuit.connect(companion_overlay.shutdown)
     try:
@@ -5656,7 +5785,7 @@ def main() -> int:
             logging.exception("Reminder polling failed")
 
     reminder_timer = QTimer(window)
-    reminder_timer.setInterval(1000)
+    reminder_timer.setInterval(3000)
     reminder_timer.timeout.connect(poll_due_reminders)
 
     # Restore overdue reminders and startup workflows after the main window enters the event loop.
